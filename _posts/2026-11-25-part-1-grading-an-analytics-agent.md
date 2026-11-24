@@ -15,7 +15,7 @@ Teams across Grab ask an artificial intelligence (AI) agent about fulfilment met
 
 ## The short version
 
-The first time we graded the agent, it passed 18 of 119 questions, a correctness score of 15.1%. Four months later it passes 275 of 301, a correctness score of 91.4%. Every question has an answer contract: the source, the table, the filters, and the value. Every failed question is routed to the owner who can fix it. A defective question is ruled out first, so nobody fixes the agent for a bad test.
+The first time we graded the agent, it had a correctness score of 15.1%. Four months later the correctness score was 91.4%. Every question has an answer contract: the source, the table, the filters, and the value. Every failed question is routed to the owner who can fix it. A defective question is ruled out first, so nobody fixes the agent for a bad test.
 
 Beyond the correctness score, a five-axis performance radar tracks cost and dataset health. We used it to A/B test a change to how the documents are organised. We score with pass@1, one attempt per question, and rerun the eval on a regular schedule. We read one run as a direction, and look for a change to hold on the next run.
 
@@ -48,7 +48,7 @@ Reading answers is not enough. We have to measure reliability. Evaluations, or e
 
 Offline evals have four parts: a golden dataset of questions with answer contracts, a triage rule that sends each failure to the right owner, a review loop that stops the agent from fitting its own exam, and a performance radar that looks beyond the correctness score.
 
-The headline metric is the correctness score: the share of golden cases the agent answers correctly. We report it for every offline eval run. The other scores describe what a correct answer cost, and they never replace the correctness score.
+The headline metric is the correctness score: the share of golden cases the agent answers correctly. We report it for every offline eval run. The other scores describe token use, tool calls, speed, and dataset health, and they never replace the correctness score.
 
 ## The first exam: 18 out of 119
 
@@ -102,7 +102,7 @@ For the same reason, context documents stay independent of the exam. They hold d
 
 ## Beyond the correctness score: a performance radar
 
-The correctness score says whether answers are right. It does not say what they cost, or whether the exam itself is healthy. A case that passes after many tool calls and a long wait is close to failing: one more tool call can push it over the agent's limit. Each eval run also reports five scores, each from 0 to 100, where higher is better:
+The correctness score says whether answers are right. It does not say how much tokens were used, or whether the exam itself is healthy. A case that passes after many tool calls and a long wait is close to failing: one more tool call can push it over the agent's limit. Each eval run also reports five scores, each from 0 to 100, where higher is better:
 
 - Correctness: the share of cases that pass.
 - Tool efficiency: fewer tool calls per case, against the per-case budget.
@@ -129,7 +129,7 @@ How we organise the context documents is a design choice, so we tested it like o
 </div>
 
 <div class="post-image-section"><figure>
-  <img src="/img/part-1-analytics-agent-evals/figure-8.png" alt="Radar chart comparing folder structures A and B. Correctness stays the same while cost scores improve." style="width:100%">
+  <img src="/img/part-1-analytics-agent-evals/figure-8.jpg" alt="Radar chart comparing folder structures A and B. Correctness stays the same while cost scores improve." style="width:100%">
   </figure>
 </div>
 
