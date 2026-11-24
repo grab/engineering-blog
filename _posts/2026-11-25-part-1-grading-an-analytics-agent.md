@@ -24,14 +24,14 @@ Beyond the correctness score, a five-axis performance radar tracks cost and data
 Fulfilment Analytics answers questions from teams across Grab's delivery and mobility marketplace: product, design, analytics, engineering, marketplace, and the country teams that run operations in each market. To answer them faster, we built an analytics agent on [BriX](https://engineering.grab.com/how-ai-is-transforming-analytics), Grab's internal agent platform. A colleague asks a question in plain language, in the team's ask-channel in Slack, in BriX, or in another agent tool. The agent finds the right context document, queries certified metrics or tables when it needs a number, and replies with its sources. Figure 1 shows one question and its answer.
 
 <div class="post-image-section"><figure>
-  <img src="/img/part-1-analytics-agent-evals/figure-1.png" alt="Redrawn BriX conversation in which the agent names its sources. Values and identifiers are masked." style="width:100%"><figcaption align="middle">Figure 1. The agent answers from a certified metric and names its sources.</figcaption>
+  <img src="/img/part-1-analytics-agent-evals/figure-1.png" alt="Redrawn BriX conversation in which the agent names its sources. Values and identifiers are masked." style="width:100%">
   </figure>
 </div>
 
 The approach has three parts. Context documents hold what analysts know about each domain. The agent routes each question to the right document and data. Evaluations check that the answers are right. Before this work, the context lived in analysts' heads and scattered threads, so we wrote it down as reviewed documents for each domain. Each document has a stable identifier, so an evaluation case can name the exact document its answer must come from.
 
 <div class="post-image-section"><figure>
-  <img src="/img/part-1-analytics-agent-evals/figure-2.png" alt="Diagram of the route from a question through the system prompt and three routers to one document." style="width:100%"><figcaption align="middle">Figure 2. A question follows a route.</figcaption>
+  <img src="/img/part-1-analytics-agent-evals/figure-2.png" alt="Diagram of the route from a question through the system prompt and three routers to one document." style="width:100%">
   </figure>
 </div>
 
@@ -42,7 +42,7 @@ For the teams that rely on the agent, answers have to be right in the ways that 
 Reading answers is not enough. We have to measure reliability. Evaluations, or evals, are how we measure it. They come in two kinds:
 
 <div class="post-image-section"><figure>
-  <img src="/img/part-1-analytics-agent-evals/table-1.png" style="width:100%"><figcaption align="middle"></figcaption>
+  <img src="/img/part-1-analytics-agent-evals/table-1.png" style="width:100%">
   </figure>
 </div>
 
@@ -63,7 +63,7 @@ The failures were not random. Reading the traces showed the same few patterns ag
 Each question in the golden dataset is a golden case. A golden case has four fields: a name, the user input, context, and the expected output. The examples below use a placeholder, metric X. The expected output carries most of the weight. It is a pass contract that a grader can check, and that the next analyst can trace back to its source.
 
 <div class="post-image-section"><figure>
-  <img src="/img/part-1-analytics-agent-evals/figure-3.png" alt="Side-by-side illustration of a weak golden case and a strong pass contract, using placeholder values." style="width:100%"><figcaption align="middle">Figure 3. The expected output is a contract.</figcaption>
+  <img src="/img/part-1-analytics-agent-evals/figure-3.png" alt="Side-by-side illustration of a weak golden case and a strong pass contract, using placeholder values." style="width:100%">
   </figure>
 </div>
 
@@ -81,7 +81,7 @@ The cases cover conceptual questions, data questions, clarification cases, and o
 A low correctness score shows that something is wrong. The first trace reviews produced long lists of observations that belonged to nobody. We built a classification that sends each failed case to the place where the fix belongs, and each place has a named owner. The case itself is checked first, so nobody fixes the agent for a bad test.
 
 <div class="post-image-section"><figure>
-  <img src="/img/part-1-analytics-agent-evals/figure-4.png" alt="Flowchart that checks the golden case first, then routes a failure to a document, router, or agent owner." style="width:100%"><figcaption align="middle">Figure 4. The test is checked first.</figcaption>
+  <img src="/img/part-1-analytics-agent-evals/figure-4.png" alt="Flowchart that checks the golden case first, then routes a failure to a document, router, or agent owner." style="width:100%">
   </figure>
 </div>
 
@@ -90,7 +90,7 @@ A low correctness score shows that something is wrong. The first trace reviews p
 Each fix goes through the same cycle: author or fix a case or document, have it reviewed and merged, run the eval, triage the failures, fix what you own, and run again. A small set of agent skills carries each step, and analysts run the loop for their own teams.
 
 <div class="post-image-section"><figure>
-  <img src="/img/part-1-analytics-agent-evals/figure-5.png" alt="Cycle of authoring a change, human review, an eval run, and failure triage around the golden dataset." style="width:100%"><figcaption align="middle">Figure 5. Every turn of the loop passes a human review.</figcaption>
+  <img src="/img/part-1-analytics-agent-evals/figure-5.png" alt="Cycle of authoring a change, human review, an eval run, and failure triage around the golden dataset." style="width:100%">
   </figure>
 </div>
 
@@ -115,7 +115,7 @@ Drawn together, the five scores form a radar, and a healthy run fills the shape.
 After each run, every topic gets a report like the one below. The topic's analyst reads it in numbered order: what ran, the score, who owns each failure, and then the failed traces.
 
 <div class="post-image-section"><figure>
-  <img src="/img/part-1-analytics-agent-evals/figure-6.png" alt="Sample topic report with a correctness score, failure owners, and a five-axis performance radar." style="width:100%"><figcaption align="middle">Figure 6. Inside one topic's report.</figcaption>
+  <img src="/img/part-1-analytics-agent-evals/figure-6.png" alt="Sample topic report with a correctness score, failure owners, and a five-axis performance radar." style="width:100%">
   </figure>
 </div>
 
@@ -124,12 +124,12 @@ After each run, every topic gets a report like the one below. The topic's analys
 How we organise the context documents is a design choice, so we tested it like one. One topic kept 13 documents in one flat folder, and seven of them were variants of the same metric family competing in a single 12-row routing table. Version A kept that structure. Version B split the topic into two product folders, each with its own router, under a 5-row topic router. We ran the same cases on a pinned model against both versions, with nothing else changed.
 
 <div class="post-image-section"><figure>
-  <img src="/img/part-1-analytics-agent-evals/figure-7.png" alt="Diagram comparing one flat folder with one router to two product folders, each with its own router." style="width:100%"><figcaption align="middle">Figure 7. Two product folders replace one flat folder.</figcaption>
+  <img src="/img/part-1-analytics-agent-evals/figure-7.png" alt="Diagram comparing one flat folder with one router to two product folders, each with its own router." style="width:100%">
   </figure>
 </div>
 
 <div class="post-image-section"><figure>
-  <img src="/img/part-1-analytics-agent-evals/figure-8.png" alt="Radar chart comparing folder structures A and B. Correctness stays the same while cost scores improve." style="width:100%"><figcaption align="middle">Figure 8. Same correctness, lower cost.</figcaption>
+  <img src="/img/part-1-analytics-agent-evals/figure-8.png" alt="Radar chart comparing folder structures A and B. Correctness stays the same while cost scores improve." style="width:100%">
   </figure>
 </div>
 
@@ -144,7 +144,7 @@ The case for the restructure is cost and maintainability. This was one run for e
 Each point on the chart below has a different cause, and two of the causes changed the exam itself.
 
 <div class="post-image-section"><figure>
-  <img src="/img/part-1-analytics-agent-evals/figure-9.png" alt="Line chart of the correctness score across five months as the exam grew from 119 to 301 cases." style="width:100%"><figcaption align="middle">Figure 9. The score followed the fixes, and the exam grew.</figcaption>
+  <img src="/img/part-1-analytics-agent-evals/figure-9.png" alt="Line chart of the correctness score across five months as the exam grew from 119 to 301 cases." style="width:100%">
   </figure>
 </div>
 
@@ -161,7 +161,7 @@ We know the alternatives. Running each case k times gives pass@k, which counts a
 An offline exam tests only the questions somebody thought to write down. It also tests them one at a time: every golden case has a single user input. Real questions from people using the production agent look different.
 
 <div class="post-image-section"><figure>
-  <img src="/img/part-1-analytics-agent-evals/figure-10.png" alt="Bar chart of how many asks appear in a production session over five months." style="width:100%"><figcaption align="middle">Figure 10. Golden cases have one question. Most sessions have more.</figcaption>
+  <img src="/img/part-1-analytics-agent-evals/figure-10.png" alt="Bar chart of how many asks appear in a production session over five months." style="width:100%">
   </figure>
 </div>
 
