@@ -17,7 +17,7 @@ Teams across Grab ask an artificial intelligence (AI) agent about fulfilment met
 
 The first time we graded the agent, it had a correctness score of 15.1%. Four months later the correctness score was 91.4%. Every question has an answer contract: the source, the table, the filters, and the value. Every failed question is routed to the owner who can fix it. A defective question is ruled out first, so nobody fixes the agent for a bad test.
 
-Beyond the correctness score, a five-axis performance radar tracks cost and dataset health. We used it to A/B test a change to how the documents are organised. We score with pass@1, one attempt per question, and rerun the eval on a regular schedule. We read one run as a direction, and look for a change to hold on the next run.
+Beyond the correctness score, a five-axis performance radar tracks token use and dataset health. We used it to A/B test a change to how the documents are organised. We score with pass@1, one attempt per question, and rerun the eval on a regular schedule. We read one run as a direction, and look for a change to hold on the next run.
 
 ## The agent and our approach
 
