@@ -2,7 +2,7 @@
 layout: post
 id: 2026-11-25-part-1-grading-an-analytics-agent
 title: 'Part 1: Grading an analytics agent like an exam'
-date: 2026-11-25 00:00:00
+date: 2026-12-05 00:00:00
 authors: [xuejing.song, raghav.garg]
 categories: [Engineering]
 tags: [Artificial Intelligence, Analytics, Evaluation, Data, Engineering]
