@@ -3,7 +3,7 @@ layout: post
 id: 2026-12-01-art-of-sending-less
 title: 'The art of sending less: reducing mobile API payloads without breaking clients'
 date: 2026-12-05 00:00:00
-authors: [yan.li, artur.grishin]
+authors: [yan.li, artur.grishin, fei.wang]
 categories: [Engineering]
 tags: [Mobile, Performance, API, Android, iOS, Engineering]
 comments: true
