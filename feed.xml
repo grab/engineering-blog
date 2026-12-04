@@ -6,9 +6,250 @@
 </description>
     <link>https://engineering.grab.com/</link>
     <atom:link href="https://engineering.grab.com/feed.xml" rel="self" type="application/rss+xml" />
-    <pubDate>Mon, 30 Nov 2026 14:49:01 +0800</pubDate>
-    <lastBuildDate>Mon, 30 Nov 2026 14:49:01 +0800</lastBuildDate>
+    <pubDate>Fri, 04 Dec 2026 12:08:15 +0800</pubDate>
+    <lastBuildDate>Fri, 04 Dec 2026 12:08:15 +0800</lastBuildDate>
     <generator>Jekyll v4.4.1</generator>
+    
+      <item>
+        <title>The art of sending less: reducing mobile API payloads without breaking clients</title>
+        <description>&lt;h2 id=&quot;introduction&quot;&gt;Introduction&lt;/h2&gt;
+
+&lt;p&gt;We handle a lot of traffic, so we keep looking for ways to make our systems more efficient. One question led us to look closer at our application programming interface (API) responses: how much data were we sending more than once?&lt;/p&gt;
+
+&lt;p&gt;In some merchant-menu responses, multiple items shared the same size choices and add-ons, but we repeated those options under each item. Gzip reduced the bytes sent over the network, yet Android and iOS clients still had to parse each copy after decompression.&lt;/p&gt;
+
+&lt;p&gt;Could we send those shared options once while preserving the response model our mobile business logic depends on? What would that change do to the traffic we handle?&lt;/p&gt;
+
+&lt;h2 id=&quot;problem-statement&quot;&gt;Problem statement&lt;/h2&gt;
+
+&lt;p&gt;To see where payload reduction could have the greatest impact, we examined production traffic. Response sizes followed a long-tailed distribution: most requests were small, while a much smaller group of large responses consumed a disproportionate share of bandwidth.&lt;/p&gt;
+
+&lt;p&gt;To estimate the opportunity, we matched legacy- and optimised-format responses for the same merchant menus. For each matched group, we established a representative gzip-size baseline from legacy responses between 2 KiB and 10 MiB, then weighted that baseline by the group’s request volume during the optimised period. This gives a request-weighted estimate for matched menus, rather than a population-wide average.&lt;/p&gt;
+
+&lt;p&gt;Merchant groups with an average legacy response of at least 100 KiB accounted for about 16% of matched optimised request events but around 80% of estimated savings. We then examined whether their larger responses contained required business data or repeated structures that could be sent once.&lt;/p&gt;
+
+&lt;div class=&quot;post-image-section&quot;&gt;&lt;figure&gt;
+  &lt;img src=&quot;/img/art-of-less/figure-1.png&quot; alt=&quot;Bar chart of request share versus estimated savings share by legacy response size bucket&quot; style=&quot;width:100%&quot; /&gt;&lt;figcaption align=&quot;middle&quot;&gt;Figure 1. Merchant groups with larger average legacy responses account for a disproportionate share of estimated traffic savings.&lt;/figcaption&gt;
+&lt;/figure&gt;&lt;/div&gt;
+
+&lt;div class=&quot;post-image-section&quot;&gt;&lt;figure&gt;
+  &lt;img src=&quot;/img/art-of-less/figure-2.png&quot; alt=&quot;Table of average gzip size and traffic reduction by legacy size bucket&quot; style=&quot;width:100%&quot; /&gt;&lt;figcaption align=&quot;middle&quot;&gt;Figure 2. Average gzip size and traffic reduction by legacy size bucket for matched merchant menus.&lt;/figcaption&gt;
+&lt;/figure&gt;&lt;/div&gt;
+
+&lt;h3 id=&quot;repeated-objects-in-nested-menu-data&quot;&gt;Repeated objects in nested menu data&lt;/h3&gt;
+
+&lt;p&gt;Production data showed that complex menus often repeated the same modifier groups and modifier definitions across multiple items. In the legacy response, each item included an inline copy of the shared configuration. These duplicates increased payload size without adding menu information for the client.&lt;/p&gt;
+
+&lt;p&gt;For a drink, “Choose size” is a modifier group, and “Small” and “Large” are its modifiers (the individual choices within that group). A menu item is the product being ordered; different drinks can share the same size-selection group.&lt;/p&gt;
+
+&lt;p&gt;&lt;strong&gt;Legacy response&lt;/strong&gt;&lt;/p&gt;
+
+&lt;div class=&quot;language-json highlighter-rouge&quot;&gt;&lt;div class=&quot;highlight&quot;&gt;&lt;pre class=&quot;highlight&quot;&gt;&lt;code&gt;&lt;span class=&quot;p&quot;&gt;{&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;nl&quot;&gt;&quot;items&quot;&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;:&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;p&quot;&gt;[&lt;/span&gt;&lt;span class=&quot;w&quot;&gt;
+    &lt;/span&gt;&lt;span class=&quot;p&quot;&gt;{&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;nl&quot;&gt;&quot;id&quot;&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;:&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;s2&quot;&gt;&quot;item-1&quot;&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;,&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;nl&quot;&gt;&quot;modifierGroups&quot;&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;:&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;p&quot;&gt;[&lt;/span&gt;&lt;span class=&quot;w&quot;&gt;
+        &lt;/span&gt;&lt;span class=&quot;p&quot;&gt;{&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;nl&quot;&gt;&quot;id&quot;&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;:&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;s2&quot;&gt;&quot;group-1&quot;&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;,&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;nl&quot;&gt;&quot;name&quot;&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;:&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;s2&quot;&gt;&quot;Choose size&quot;&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;,&lt;/span&gt;&lt;span class=&quot;w&quot;&gt;  &lt;/span&gt;&lt;span class=&quot;nl&quot;&gt;&quot;modifiers&quot;&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;:&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;p&quot;&gt;[&lt;/span&gt;&lt;span class=&quot;w&quot;&gt;
+            &lt;/span&gt;&lt;span class=&quot;p&quot;&gt;{&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;nl&quot;&gt;&quot;id&quot;&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;:&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;s2&quot;&gt;&quot;small&quot;&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;,&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;nl&quot;&gt;&quot;name&quot;&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;:&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;s2&quot;&gt;&quot;Small&quot;&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;p&quot;&gt;},&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;p&quot;&gt;{&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;nl&quot;&gt;&quot;id&quot;&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;:&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;s2&quot;&gt;&quot;large&quot;&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;,&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;nl&quot;&gt;&quot;name&quot;&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;:&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;s2&quot;&gt;&quot;Large&quot;&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;p&quot;&gt;}&lt;/span&gt;&lt;span class=&quot;w&quot;&gt;
+          &lt;/span&gt;&lt;span class=&quot;p&quot;&gt;]}&lt;/span&gt;&lt;span class=&quot;w&quot;&gt;
+      &lt;/span&gt;&lt;span class=&quot;p&quot;&gt;]},&lt;/span&gt;&lt;span class=&quot;w&quot;&gt;
+    &lt;/span&gt;&lt;span class=&quot;p&quot;&gt;{&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;nl&quot;&gt;&quot;id&quot;&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;:&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;s2&quot;&gt;&quot;item-2&quot;&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;,&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;nl&quot;&gt;&quot;modifierGroups&quot;&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;:&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;p&quot;&gt;[&lt;/span&gt;&lt;span class=&quot;w&quot;&gt;
+        &lt;/span&gt;&lt;span class=&quot;p&quot;&gt;{&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;nl&quot;&gt;&quot;id&quot;&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;:&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;s2&quot;&gt;&quot;group-1&quot;&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;,&lt;/span&gt;&lt;span class=&quot;w&quot;&gt;  &lt;/span&gt;&lt;span class=&quot;nl&quot;&gt;&quot;name&quot;&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;:&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;s2&quot;&gt;&quot;Choose size&quot;&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;,&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;nl&quot;&gt;&quot;modifiers&quot;&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;:&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;p&quot;&gt;[&lt;/span&gt;&lt;span class=&quot;w&quot;&gt;
+            &lt;/span&gt;&lt;span class=&quot;p&quot;&gt;{&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;nl&quot;&gt;&quot;id&quot;&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;:&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;s2&quot;&gt;&quot;small&quot;&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;,&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;nl&quot;&gt;&quot;name&quot;&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;:&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;s2&quot;&gt;&quot;Small&quot;&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;p&quot;&gt;},&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;p&quot;&gt;{&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;nl&quot;&gt;&quot;id&quot;&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;:&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;s2&quot;&gt;&quot;large&quot;&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;,&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;nl&quot;&gt;&quot;name&quot;&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;:&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;s2&quot;&gt;&quot;Large&quot;&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;p&quot;&gt;}&lt;/span&gt;&lt;span class=&quot;w&quot;&gt;
+          &lt;/span&gt;&lt;span class=&quot;p&quot;&gt;]}&lt;/span&gt;&lt;span class=&quot;w&quot;&gt;
+      &lt;/span&gt;&lt;span class=&quot;p&quot;&gt;]}&lt;/span&gt;&lt;span class=&quot;w&quot;&gt;
+  &lt;/span&gt;&lt;span class=&quot;p&quot;&gt;]}&lt;/span&gt;&lt;span class=&quot;w&quot;&gt;
+&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;/div&gt;
+
+&lt;p&gt;&lt;em&gt;Illustrative example. The same modifier group and modifier definitions are serialised under both items.&lt;/em&gt;&lt;/p&gt;
+
+&lt;h2 id=&quot;solving-the-problem&quot;&gt;Solving the problem&lt;/h2&gt;
+
+&lt;h3 id=&quot;choosing-a-response-representation&quot;&gt;Choosing a response representation&lt;/h3&gt;
+
+&lt;p&gt;Gzip was already enabled and compressed repeated byte patterns, but the decompressed response still contained duplicate objects that clients had to parse. Changing the API schema or removing fields would have expanded the migration and testing effort.&lt;/p&gt;
+
+&lt;p&gt;Instead, we changed how the response represents shared data. The backend normalises repeated entities into reusable pools, and menu items reference those entities rather than embedding duplicate definitions. Android and iOS clients reconstruct the legacy object graph at the network boundary, before existing business logic runs. The wire format changes, but the application-facing model remains the same.&lt;/p&gt;
+
+&lt;div class=&quot;post-image-section&quot;&gt;&lt;figure&gt;
+  &lt;img src=&quot;/img/art-of-less/figure-3.png&quot; alt=&quot;Diagram of legacy inline modifier groups versus a normalised entity pool referenced by item IDs&quot; style=&quot;width:100%&quot; /&gt;&lt;figcaption align=&quot;middle&quot;&gt;Figure 3. Shared modifier groups (such as “Choose size”) and their choices are stored once; menu items reference them by identifier.&lt;/figcaption&gt;
+&lt;/figure&gt;&lt;/div&gt;
+
+&lt;h4 id=&quot;normalising-the-response&quot;&gt;Normalising the response&lt;/h4&gt;
+
+&lt;p&gt;The backend extracted repeated objects into entity pools and replaced inline copies with references.
+In this API, the transformation applied to &lt;code class=&quot;language-plaintext highlighter-rouge&quot;&gt;categories[].items[].modifierGroups&lt;/code&gt; and their nested modifiers. &lt;code class=&quot;language-plaintext highlighter-rouge&quot;&gt;categories[].elementCards[].item&lt;/code&gt; remained inline.&lt;/p&gt;
+
+&lt;p&gt;&lt;strong&gt;Normalised response&lt;/strong&gt;&lt;/p&gt;
+
+&lt;div class=&quot;language-json highlighter-rouge&quot;&gt;&lt;div class=&quot;highlight&quot;&gt;&lt;pre class=&quot;highlight&quot;&gt;&lt;code&gt;&lt;span class=&quot;p&quot;&gt;{&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;nl&quot;&gt;&quot;entities&quot;&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;:&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;p&quot;&gt;{&lt;/span&gt;&lt;span class=&quot;w&quot;&gt;
+    &lt;/span&gt;&lt;span class=&quot;nl&quot;&gt;&quot;modifierGroups&quot;&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;:&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;p&quot;&gt;{&lt;/span&gt;&lt;span class=&quot;w&quot;&gt;
+       &lt;/span&gt;&lt;span class=&quot;nl&quot;&gt;&quot;group-1&quot;&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;:&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;p&quot;&gt;{&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;nl&quot;&gt;&quot;id&quot;&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;:&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;s2&quot;&gt;&quot;group-1&quot;&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;,&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;nl&quot;&gt;&quot;name&quot;&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;:&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;s2&quot;&gt;&quot;Choose size&quot;&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;,&lt;/span&gt;&lt;span class=&quot;w&quot;&gt;
+            &lt;/span&gt;&lt;span class=&quot;nl&quot;&gt;&quot;modifierIds&quot;&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;:&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;p&quot;&gt;[&lt;/span&gt;&lt;span class=&quot;s2&quot;&gt;&quot;small&quot;&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;,&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;s2&quot;&gt;&quot;large&quot;&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;]&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;p&quot;&gt;}&lt;/span&gt;&lt;span class=&quot;w&quot;&gt;
+    &lt;/span&gt;&lt;span class=&quot;p&quot;&gt;},&lt;/span&gt;&lt;span class=&quot;w&quot;&gt;
+    &lt;/span&gt;&lt;span class=&quot;nl&quot;&gt;&quot;modifiers&quot;&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;:&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;p&quot;&gt;{&lt;/span&gt;&lt;span class=&quot;w&quot;&gt;
+      &lt;/span&gt;&lt;span class=&quot;nl&quot;&gt;&quot;small&quot;&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;:&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;p&quot;&gt;{&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;nl&quot;&gt;&quot;id&quot;&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;:&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;s2&quot;&gt;&quot;small&quot;&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;,&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;nl&quot;&gt;&quot;name&quot;&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;:&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;s2&quot;&gt;&quot;Small&quot;&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;p&quot;&gt;},&lt;/span&gt;&lt;span class=&quot;w&quot;&gt;
+      &lt;/span&gt;&lt;span class=&quot;nl&quot;&gt;&quot;large&quot;&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;:&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;p&quot;&gt;{&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;nl&quot;&gt;&quot;id&quot;&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;:&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;s2&quot;&gt;&quot;large&quot;&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;,&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;nl&quot;&gt;&quot;name&quot;&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;:&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;s2&quot;&gt;&quot;Large&quot;&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;p&quot;&gt;}&lt;/span&gt;&lt;span class=&quot;w&quot;&gt;
+    &lt;/span&gt;&lt;span class=&quot;p&quot;&gt;}&lt;/span&gt;&lt;span class=&quot;w&quot;&gt;
+  &lt;/span&gt;&lt;span class=&quot;p&quot;&gt;},&lt;/span&gt;&lt;span class=&quot;w&quot;&gt;
+  &lt;/span&gt;&lt;span class=&quot;nl&quot;&gt;&quot;items&quot;&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;:&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;p&quot;&gt;[&lt;/span&gt;&lt;span class=&quot;w&quot;&gt;
+    &lt;/span&gt;&lt;span class=&quot;p&quot;&gt;{&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;nl&quot;&gt;&quot;id&quot;&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;:&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;s2&quot;&gt;&quot;item-1&quot;&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;,&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;nl&quot;&gt;&quot;modifierGroupIds&quot;&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;:&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;p&quot;&gt;[&lt;/span&gt;&lt;span class=&quot;s2&quot;&gt;&quot;group-1&quot;&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;]&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;p&quot;&gt;},&lt;/span&gt;&lt;span class=&quot;w&quot;&gt;
+    &lt;/span&gt;&lt;span class=&quot;p&quot;&gt;{&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;nl&quot;&gt;&quot;id&quot;&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;:&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;s2&quot;&gt;&quot;item-2&quot;&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;,&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;nl&quot;&gt;&quot;modifierGroupIds&quot;&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;:&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;p&quot;&gt;[&lt;/span&gt;&lt;span class=&quot;s2&quot;&gt;&quot;group-1&quot;&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;]&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;p&quot;&gt;}&lt;/span&gt;&lt;span class=&quot;w&quot;&gt;
+   &lt;/span&gt;&lt;span class=&quot;p&quot;&gt;]&lt;/span&gt;&lt;span class=&quot;w&quot;&gt; &lt;/span&gt;&lt;span class=&quot;p&quot;&gt;}&lt;/span&gt;&lt;span class=&quot;w&quot;&gt;
+&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;/div&gt;
+&lt;p&gt;&lt;em&gt;Illustrative example. The entity names are fictional and were created to show how responses are normalised.&lt;/em&gt;&lt;/p&gt;
+
+&lt;p&gt;Each unique entity is sent once. Items retain references, so relationships remain unchanged while repeated definitions no longer dominate the payload.&lt;/p&gt;
+
+&lt;p&gt;Deduplication compared the business identifier (ID) and a fingerprint of response-visible fields. When all occurrences under one ID had the same fingerprint, the original ID remained the key. When one ID had multiple visible versions, the emitted keys distinguished those versions; repeated identical versions reused one entity.&lt;/p&gt;
+
+&lt;p&gt;Menus are one example. The same pattern can apply to catalogues, product listings, order histories, recommendation results, and search results when many parents share the same nested entities.&lt;/p&gt;
+
+&lt;h3 id=&quot;reconstructing-the-legacy-model-on-mobile&quot;&gt;Reconstructing the legacy model on mobile&lt;/h3&gt;
+
+&lt;p&gt;The mobile clients reconstruct the legacy response shape from the optimised payload at the network boundary, before existing business logic runs. If reconstruction or reference validation fails, or the canonical-hash check fails when a hash is present, the client makes one additional request with the optimised format disabled. This gives us a clear fallback path without user-experience disruption if mobile parsing fails. Network errors and failures parsing the legacy response follow the existing request error path.&lt;/p&gt;
+
+&lt;p&gt;A backend fallback is separate from this client retry: the server returns a legacy-format body, which the client parses with its legacy parser. In either path, application logic continues to receive the established model.&lt;/p&gt;
+
+&lt;div class=&quot;post-image-section&quot;&gt;&lt;figure&gt;
+  &lt;img src=&quot;/img/art-of-less/figure-4.png&quot; alt=&quot;Flowchart of the mobile compatibility layer restoring the legacy model, with a retry to the legacy format on failure&quot; style=&quot;width:100%&quot; /&gt;&lt;figcaption align=&quot;middle&quot;&gt;Figure 4. The compatibility layer rebuilds the legacy response shape before application logic runs. A reconstruction or validation failure triggers one retry with the optimised format disabled.&lt;/figcaption&gt;
+&lt;/figure&gt;&lt;/div&gt;
+
+&lt;h2 id=&quot;correctness-and-rollout&quot;&gt;Correctness and rollout&lt;/h2&gt;
+
+&lt;h3 id=&quot;correctness-took-more-work-than-compression&quot;&gt;Correctness took more work than compression&lt;/h3&gt;
+
+&lt;p&gt;Once we identified the repeated entities, representing them once was relatively straightforward. The harder part was proving that the backend and the mobile clients preserved the same response semantics.&lt;/p&gt;
+
+&lt;p&gt;We tested reference integrity, semantic equivalence between the original and reconstructed JavaScript Object Notation (JSON), and typed-model restoration on each mobile platform. We also exercised recovery from optimised-response failures and monitored parse failures, retries, latency, and client resource use.&lt;/p&gt;
+
+&lt;p&gt;When the canonical-hash header was present, we canonicalised the reconstructed legacy JSON and checked its hash against the backend-provided value. Canonicalisation normalises serialisation differences such as object-key order and equivalent escaping, but it cannot prove that a typed client model preserves every field. We therefore tested hash validation and typed-model restoration separately, including null and default handling.&lt;/p&gt;
+
+&lt;p&gt;The response format is part of the API contract. The backend and mobile clients can use different implementations, provided they preserve the same meaning.&lt;/p&gt;
+
+&lt;h3 id=&quot;rolling-out-safely&quot;&gt;Rolling out safely&lt;/h3&gt;
+
+&lt;p&gt;We enabled the optimised format gradually, with each rollout step gated by client capability, backend enablement, and production telemetry. We tracked adoption, response-size reduction, parsing and reconstruction failures, recovery to the legacy format, request latency, and mobile central processing unit (CPU) time, wall-clock time, and memory use.&lt;/p&gt;
+
+&lt;p&gt;We measured duration per logical menu request. If the client retried using the legacy format, the duration included both attempts. This captured the retry’s impact alongside the network savings from smaller payloads and the device resources used to reconstruct the legacy model.&lt;/p&gt;
+
+&lt;h2 id=&quot;results&quot;&gt;Results&lt;/h2&gt;
+
+&lt;h3 id=&quot;gateway-traffic-and-payload-impact&quot;&gt;Gateway traffic and payload impact&lt;/h3&gt;
+
+&lt;table&gt;
+  &lt;thead&gt;
+    &lt;tr&gt;
+      &lt;th style=&quot;text-align: left&quot;&gt;Metric&lt;/th&gt;
+      &lt;th style=&quot;text-align: left&quot;&gt;All-platform API Gateway comparison&lt;/th&gt;
+    &lt;/tr&gt;
+  &lt;/thead&gt;
+  &lt;tbody&gt;
+    &lt;tr&gt;
+      &lt;td style=&quot;text-align: left&quot;&gt;Average response bytes per request&lt;/td&gt;
+      &lt;td style=&quot;text-align: left&quot;&gt;lower by approximately 20%&lt;/td&gt;
+    &lt;/tr&gt;
+  &lt;/tbody&gt;
+&lt;/table&gt;
+
+&lt;p&gt;We compared two seven-day API Gateway observation windows across Android and iOS, using the same response-byte collection scope.&lt;/p&gt;
+
+&lt;h3 id=&quot;matched-traffic-and-request-duration&quot;&gt;Matched traffic and request duration&lt;/h3&gt;
+
+&lt;h4 id=&quot;merchant-matched-request-duration-observations&quot;&gt;Merchant-matched request-duration observations&lt;/h4&gt;
+
+&lt;p&gt;95th percentile (P95) request duration decreased in all reported Android and iOS comparison cohorts. Median (P50) duration decreased in most cohorts.&lt;/p&gt;
+
+&lt;p&gt;These results are request-weighted summaries of per-merchant percentiles from historical three-day comparisons. Observation windows and rollout stages differ across cohorts, so they should not be interpreted as a single overall P50 or P95.&lt;/p&gt;
+
+&lt;h4 id=&quot;android-matched-wire-byte-estimate&quot;&gt;Android matched wire-byte estimate&lt;/h4&gt;
+
+&lt;p&gt;A merchant-matched Android comparison estimated a 38.1% traffic-weighted reduction in client-observed gzip wire bytes relative to a legacy-format reference. Merchant groups with an average legacy response of at least 50 KiB contributed 89.4% of estimated savings. The estimate covers matched traffic served in the optimised format. It is separate from the all-platform API Gateway comparison and is not extrapolated to iOS.&lt;/p&gt;
+
+&lt;h3 id=&quot;client-reconstruction-and-reliability&quot;&gt;Client reconstruction and reliability&lt;/h3&gt;
+
+&lt;h4 id=&quot;reconstruction-work-at-p95&quot;&gt;Reconstruction work at P95&lt;/h4&gt;
+
+&lt;table&gt;
+  &lt;thead&gt;
+    &lt;tr&gt;
+      &lt;th style=&quot;text-align: left&quot;&gt;Platform&lt;/th&gt;
+      &lt;th style=&quot;text-align: left&quot;&gt;CPU&lt;/th&gt;
+      &lt;th style=&quot;text-align: left&quot;&gt;Wall time&lt;/th&gt;
+      &lt;th style=&quot;text-align: left&quot;&gt;Memory&lt;/th&gt;
+    &lt;/tr&gt;
+  &lt;/thead&gt;
+  &lt;tbody&gt;
+    &lt;tr&gt;
+      &lt;td style=&quot;text-align: left&quot;&gt;Android&lt;/td&gt;
+      &lt;td style=&quot;text-align: left&quot;&gt;+105.9 ms&lt;/td&gt;
+      &lt;td style=&quot;text-align: left&quot;&gt;+203.9 ms&lt;/td&gt;
+      &lt;td style=&quot;text-align: left&quot;&gt;+8.07 MB&lt;/td&gt;
+    &lt;/tr&gt;
+    &lt;tr&gt;
+      &lt;td style=&quot;text-align: left&quot;&gt;iOS&lt;/td&gt;
+      &lt;td style=&quot;text-align: left&quot;&gt;+2.3 ms&lt;/td&gt;
+      &lt;td style=&quot;text-align: left&quot;&gt;+2.6 ms&lt;/td&gt;
+      &lt;td style=&quot;text-align: left&quot;&gt;+0.55 MB&lt;/td&gt;
+    &lt;/tr&gt;
+  &lt;/tbody&gt;
+&lt;/table&gt;
+
+&lt;p&gt;These are seven-day merchant-matched comparisons of the frontend parse-and-restore span, not total device work or end-to-end request latency.&lt;/p&gt;
+
+&lt;h4 id=&quot;parsing-failures-and-recovery&quot;&gt;Parsing failures and recovery&lt;/h4&gt;
+
+&lt;p&gt;During the observation period, the optimised client path had a parsing failure rate of 0.00023%, with no backend-fallback events recorded. Legacy-format recovery retries following optimised parsing failures or hash mismatches succeeded in approximately 99.6% of recorded retry events. Parsing failures and recovery retries use separate telemetry scopes.&lt;/p&gt;
+
+&lt;h2 id=&quot;lessons-and-applicability&quot;&gt;Lessons and applicability&lt;/h2&gt;
+
+&lt;h3 id=&quot;what-we-learned&quot;&gt;What we learned&lt;/h3&gt;
+
+&lt;h4 id=&quot;measure-savings-against-client-work&quot;&gt;Measure savings against client work&lt;/h4&gt;
+
+&lt;p&gt;Use response-size and duplication data to identify where normalisation can save meaningful traffic. Measure the client-side reconstruction work alongside those savings; smaller payloads do not automatically mean less client work.&lt;/p&gt;
+
+&lt;h4 id=&quot;validate-typed-models-not-only-json&quot;&gt;Validate typed models, not only JSON&lt;/h4&gt;
+
+&lt;p&gt;Semantic JSON checks confirmed that reconstructed responses preserved their meaning, but could not prove that Android and iOS models retained every field. We paired them with platform-specific parser and model tests, including null and default handling.&lt;/p&gt;
+
+&lt;h4 id=&quot;design-recovery-before-rollout&quot;&gt;Design recovery before rollout&lt;/h4&gt;
+
+&lt;p&gt;Legacy-format retries, telemetry, and feature gates were designed alongside the new format. They supported a gradual rollout and allowed us to disable the optimised path without waiting for a mobile release.&lt;/p&gt;
+
+&lt;h3 id=&quot;when-this-pattern-works&quot;&gt;When this pattern works&lt;/h3&gt;
+
+&lt;p&gt;Entity-based response normalisation is a good fit for large collection APIs where many parent records share nested objects, entity IDs are stable or a content fingerprint can distinguish versions, and clients can rebuild the legacy response before business logic runs. It is less useful for flat or small responses, low-duplication data, or clients that cannot reliably reconstruct the original shape.&lt;/p&gt;
+
+&lt;p&gt;For the merchant-menu API, we weighed estimated traffic savings against mobile reconstruction work. The trade-off depends on response size, duplication, device characteristics, and request mix, so it should be evaluated for each API rather than assumed from the data shape alone.&lt;/p&gt;
+
+&lt;h2 id=&quot;whats-next&quot;&gt;What’s next&lt;/h2&gt;
+
+&lt;p&gt;We are assessing other large collection APIs using the same sequence: measure the response-size distribution, confirm that repeated nested entities drive the largest responses, and verify that clients can safely reconstruct and validate the existing model. We will apply normalisation only when the expected transfer savings justify the client-side reconstruction work.&lt;/p&gt;
+
+&lt;h2 id=&quot;join-us&quot;&gt;Join us&lt;/h2&gt;
+
+&lt;p&gt;Grab is Southeast Asia’s leading superapp, serving over 900 cities across eight countries (Cambodia, Indonesia, Malaysia, Myanmar, the Philippines, Singapore, Thailand, and Vietnam). Through a single platform, millions of users access mobility, delivery, and digital financial services, including ride-hailing, food delivery, payments, lending, and digital banking via GXS Bank and GXBank. Founded in 2012, Grab’s mission is to drive Southeast Asia forward by creating economic empowerment for everyone while delivering sustainable financial performance and positive social impact.&lt;/p&gt;
+
+&lt;p&gt;Powered by technology and driven by heart, our mission is to drive Southeast Asia forward by creating economic empowerment for everyone. If this mission speaks to you, &lt;a href=&quot;https://www.grab.careers/en/&quot;&gt;join our team&lt;/a&gt; today!&lt;/p&gt;
+</description>
+        <pubDate>Sat, 05 Dec 2026 08:00:00 +0800</pubDate>
+        <link>https://engineering.grab.com/art-of-sending-less</link>
+        <guid isPermaLink="true">https://engineering.grab.com/art-of-sending-less</guid>
+        
+        <category>Mobile</category>
+        
+        <category>Performance</category>
+        
+        <category>API</category>
+        
+        <category>Android</category>
+        
+        <category>iOS</category>
+        
+        <category>Engineering</category>
+        
+        
+        <category>Engineering</category>
+        
+      </item>
     
       <item>
         <title>Part 2: Generative bidders for ads at Grab</title>
@@ -1681,118 +1922,6 @@ Aggregate signal for authorised public health evaluation
         <category>Experiment</category>
         
         <category>Machine Learning</category>
-        
-        
-        <category>Engineering</category>
-        
-      </item>
-    
-      <item>
-        <title>Automated merchant review summary system with integrated feedback</title>
-        <description>&lt;h2 id=&quot;introduction&quot;&gt;Introduction&lt;/h2&gt;
-
-&lt;p&gt;Merchant reviews contain useful details about food quality, portion size, packaging, and value. Finding these details often requires reading many comments. Aggregate ratings simplify comparisons, but they do not explain what shaped each score.&lt;/p&gt;
-
-&lt;p&gt;We built the Automated Merchant Review Summary System to turn written reviews into concise summaries. Consumers can scan an overall summary or focus on a specific topic. Merchants can identify what customers value and which parts of the experience need attention.&lt;/p&gt;
-
-&lt;p&gt;This article focuses on how we generate and maintain consumer-facing review summaries. A misleading or incomplete summary can affect how consumers view a merchant. Merchant-facing recourse and dispute processes sit outside this pipeline and are not covered in this process flow.&lt;/p&gt;
-
-&lt;h2 id=&quot;problem-statement&quot;&gt;Problem statement&lt;/h2&gt;
-
-&lt;p&gt;A long, unstructured list of reviews creates two related problems. Consumers spend time searching for comments that match their priorities, while merchants must combine individual comments to identify recurring themes.&lt;/p&gt;
-
-&lt;p&gt;Consumers may see hundreds or thousands of reviews for a merchant. Reading only the first few can produce an incomplete picture, while the aggregate star rating provides little context. Two restaurants with the same rating may differ in food quality, delivery experience, portion size, or value.&lt;/p&gt;
-
-&lt;p&gt;Merchants face a related problem. Reading and classifying every review takes time, and the task becomes harder as review volume grows. Recurring complaints and positive patterns can remain hidden among individual comments.&lt;/p&gt;
-
-&lt;h2 id=&quot;existing-approaches&quot;&gt;Existing approaches&lt;/h2&gt;
-
-&lt;h3 id=&quot;manual-review-analysis&quot;&gt;Manual review analysis&lt;/h3&gt;
-
-&lt;p&gt;Consumers and merchants can read reviews one by one and form their own conclusions. Their conclusions depend on which reviews they read and how they interpret them. This method becomes impractical as review volume grows.&lt;/p&gt;
-
-&lt;h3 id=&quot;aggregate-star-ratings&quot;&gt;Aggregate star ratings&lt;/h3&gt;
-
-&lt;p&gt;An average score quickly indicates customer opinion but does not explain the reasons behind it. A merchant can see overall performance but not the themes that may require attention.&lt;/p&gt;
-
-&lt;h3 id=&quot;keyword-search-and-filtering&quot;&gt;Keyword search and filtering&lt;/h3&gt;
-
-&lt;p&gt;Keyword search helps readers who already know what to look for. It does not reveal unexpected themes, and literal matching may separate phrases with the same meaning. For example, “too cold”, “not warm enough”, and “lukewarm” all describe a food-temperature issue.&lt;/p&gt;
-
-&lt;h2 id=&quot;our-solution&quot;&gt;Our solution&lt;/h2&gt;
-
-&lt;p&gt;The system uses representative sampling, large language model (LLM) summarisation, automated quality checks, and consumer feedback. It generates an overall summary and topic-based summaries for areas such as taste, packaging, and portion size.&lt;/p&gt;
-
-&lt;p&gt;The pipeline has three flows:&lt;/p&gt;
-
-&lt;ul&gt;
-  &lt;li&gt;&lt;strong&gt;Summary generation and validation:&lt;/strong&gt; The pipeline samples reviews, generates overall and topic-based summaries, and checks whether the source reviews support each claim.&lt;/li&gt;
-  &lt;li&gt;&lt;strong&gt;Summary maintenance:&lt;/strong&gt; The system monitors new reviews and consumer feedback, then regenerates a summary when either reaches a configured threshold.&lt;/li&gt;
-  &lt;li&gt;&lt;strong&gt;Summary display and feedback:&lt;/strong&gt; The interface retrieves a validated summary for the merchant’s review page and records whether consumers found it helpful.&lt;/li&gt;
-&lt;/ul&gt;
-
-&lt;h3 id=&quot;architecture&quot;&gt;Architecture&lt;/h3&gt;
-
-&lt;p&gt;The generation pipeline prepares the source reviews, produces summaries, and validates the output before publication.&lt;/p&gt;
-
-&lt;div class=&quot;post-image-section&quot;&gt;&lt;figure&gt;
-  &lt;img src=&quot;/img/automated-merchant-review/figure-1.png&quot; alt=&quot;&quot; style=&quot;width:90%&quot; /&gt;&lt;figcaption align=&quot;middle&quot;&gt;Figure 1. Representative review sampling flow.&lt;/figcaption&gt;
-  &lt;/figure&gt;
-&lt;/div&gt;
-
-&lt;p&gt;&lt;strong&gt;Data preparation and representative sampling&lt;/strong&gt;: The pipeline calculates the merchant’s rating distribution. A sentiment model assigns each written review a score from one to five. Stratified sampling then selects a smaller set of reviews that follows this distribution, reducing the chance that one rating group dominates the summary. However, matching the rating distribution does not guarantee that the sample represents every period, language, customer segment, or aspect of the merchant experience.&lt;/p&gt;
-
-&lt;p&gt;&lt;strong&gt;Summary generation with an LLM&lt;/strong&gt;: The system sends the sampled reviews to an LLM with instructions to produce:&lt;/p&gt;
-
-&lt;ul&gt;
-  &lt;li&gt;A concise summary of the sampled reviews.&lt;/li&gt;
-  &lt;li&gt;Topic-based summaries for categories such as taste, packaging, and portion size.&lt;/li&gt;
-&lt;/ul&gt;
-
-&lt;p&gt;The system can update the topic set when new themes appear in consumer feedback.&lt;/p&gt;
-
-&lt;div class=&quot;post-image-section&quot;&gt;&lt;figure&gt;
-  &lt;img src=&quot;/img/automated-merchant-review/figure-2.png&quot; alt=&quot;&quot; style=&quot;width:80%&quot; /&gt;&lt;figcaption align=&quot;middle&quot;&gt;Figure 2. Summary generation, validation, and feedback flow.&lt;/figcaption&gt;
-  &lt;/figure&gt;
-&lt;/div&gt;
-
-&lt;p&gt;&lt;strong&gt;Quality control (QC) with an LLM:&lt;/strong&gt; A separate LLM receives the generated summary and the sampled reviews. Summaries that do not meet the validation criteria are withheld from publication. Passing this automated assessment reduces, but does not eliminate, the risk of unsupported claims.
-The maintenance flow updates stored summaries in response to incoming reviews and consumer feedback:&lt;/p&gt;
-
-&lt;ul&gt;
-  &lt;li&gt;&lt;strong&gt;New-review trigger:&lt;/strong&gt; A monitoring service counts reviews submitted after the latest summary. When the count reaches a configured threshold, the service starts the generation and validation flow.&lt;/li&gt;
-  &lt;li&gt;&lt;strong&gt;Consumer-feedback trigger:&lt;/strong&gt; The interface records whether consumers found a summary helpful. When negative feedback reaches a configured threshold, the system generates and validates a new summary.&lt;/li&gt;
-&lt;/ul&gt;
-
-&lt;div class=&quot;post-image-section&quot;&gt;&lt;figure&gt;
-  &lt;img src=&quot;/img/automated-merchant-review/figure-3.png&quot; alt=&quot;&quot; style=&quot;width:80%&quot; /&gt;&lt;figcaption align=&quot;middle&quot;&gt;Figure 3. Consumer feedback analysis and prompt refinement flow.&lt;/figcaption&gt;
-  &lt;/figure&gt;
-&lt;/div&gt;
-
-&lt;h3 id=&quot;impact&quot;&gt;Impact&lt;/h3&gt;
-
-&lt;p&gt;Review summaries are designed to reduce the amount of text consumers need to scan. Topic-based summaries can surface themes that are not visible in an aggregate rating alone.
-The quality-control step rejects unsupported claims. The regeneration triggers incorporate new reviews and consumer feedback into later summaries.&lt;/p&gt;
-
-&lt;h2 id=&quot;learnings-and-conclusion&quot;&gt;Learnings and conclusion&lt;/h2&gt;
-
-&lt;p&gt;Useful review summaries depend on more than generation quality. The source sample must reflect the intended population, each claim must remain grounded in source reviews, and the output must change with the underlying feedback. Automated LLM validation is one layer of defence, not sole proof of accuracy, and feedback-driven regeneration needs anti-abuse controls to remain trustworthy.&lt;/p&gt;
-
-&lt;p&gt;Representative sampling, separate generation and validation stages, and feedback-based regeneration form a practical system for maintaining consumer-facing merchant review summaries. This article describes that technical pipeline; it does not cover the full set of merchant recourse options when a summary is disputed.&lt;/p&gt;
-
-&lt;h2 id=&quot;join-us&quot;&gt;Join us&lt;/h2&gt;
-
-&lt;p&gt;Grab is Southeast Asia’s leading superapp, serving over 900 cities across eight countries (Cambodia, Indonesia, Malaysia, Myanmar, the Philippines, Singapore, Thailand, and Vietnam). Through a single platform, millions of users access mobility, delivery, and digital financial services, including ride-hailing, food delivery, payments, lending, and digital banking via GXS Bank and GXBank. Founded in 2012, Grab’s mission is to drive Southeast Asia forward by creating economic empowerment for everyone while delivering sustainable financial performance and positive social impact.&lt;/p&gt;
-
-&lt;p&gt;Powered by technology and driven by heart, our mission is to drive Southeast Asia forward by creating economic empowerment for everyone. If this mission speaks to you, &lt;a href=&quot;https://grb.to/auto_review_sum&quot;&gt;join our team&lt;/a&gt; today!&lt;/p&gt;
-</description>
-        <pubDate>Fri, 25 Sep 2026 08:00:00 +0800</pubDate>
-        <link>https://engineering.grab.com/automated-merchant-review-summary-system-with-integrated-feedback</link>
-        <guid isPermaLink="true">https://engineering.grab.com/automated-merchant-review-summary-system-with-integrated-feedback</guid>
-        
-        <category>AI</category>
-        
-        <category>LLM</category>
         
         
         <category>Engineering</category>
