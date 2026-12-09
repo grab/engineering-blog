@@ -118,7 +118,7 @@ Redux is an extremely lightweight predictable state container that behaves consi
 
 ### Navigation
 
-For in-app navigation, we use [react-navigation](https://reactnavigation.org/docs/en/getting-started.html). It is very flexible in adapting to both the Android and iOS navigation and gesture recognition styles.
+For in-app navigation, we use [react-navigation](https://reactnavigation.org/docs/getting-started). It is very flexible in adapting to both the Android and iOS navigation and gesture recognition styles.
 
 # End Product
 
