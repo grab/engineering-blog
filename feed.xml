@@ -6,8 +6,8 @@
 </description>
     <link>https://engineering.grab.com/</link>
     <atom:link href="https://engineering.grab.com/feed.xml" rel="self" type="application/rss+xml" />
-    <pubDate>Fri, 04 Dec 2026 14:00:41 +0800</pubDate>
-    <lastBuildDate>Fri, 04 Dec 2026 14:00:41 +0800</lastBuildDate>
+    <pubDate>Wed, 09 Dec 2026 12:04:48 +0800</pubDate>
+    <lastBuildDate>Wed, 09 Dec 2026 12:04:48 +0800</lastBuildDate>
     <generator>Jekyll v4.4.1</generator>
     
       <item>
@@ -243,6 +243,209 @@ In this API, the transformation applied to &lt;code class=&quot;language-plainte
         <category>Android</category>
         
         <category>iOS</category>
+        
+        <category>Engineering</category>
+        
+        
+        <category>Engineering</category>
+        
+      </item>
+    
+      <item>
+        <title>Part 1: Grading an analytics agent like an exam</title>
+        <description>&lt;p&gt;Teams across Grab ask an artificial intelligence (AI) agent about fulfilment metrics, and its answers read confidently whether or not they are right. We measure that reliability with an exam written by the analysts who own each topic, a triage rule that routes each failure to the person who can fix it, and a human review that stops the agent from fitting its own exam.&lt;/p&gt;
+
+&lt;h2 id=&quot;the-short-version&quot;&gt;The short version&lt;/h2&gt;
+
+&lt;p&gt;The first time we graded the agent, it had a correctness score of 15.1%. Four months later the correctness score was 91.4%. Every question has an answer contract: the source, the table, the filters, and the value. Every failed question is routed to the owner who can fix it. A defective question is ruled out first, so nobody fixes the agent for a bad test.&lt;/p&gt;
+
+&lt;p&gt;Beyond the correctness score, a five-axis performance radar tracks token use and dataset health. We used it to A/B test a change to how the documents are organised. We score with pass@1, one attempt per question, and rerun the eval on a regular schedule. We read one run as a direction, and look for a change to hold on the next run.&lt;/p&gt;
+
+&lt;h2 id=&quot;the-agent-and-our-approach&quot;&gt;The agent and our approach&lt;/h2&gt;
+
+&lt;p&gt;Fulfilment Analytics answers questions from teams across Grab’s delivery and mobility marketplace: product, design, analytics, engineering, marketplace, and the country teams that run operations in each market. To answer them faster, we built an analytics agent on &lt;a href=&quot;https://engineering.grab.com/how-ai-is-transforming-analytics&quot;&gt;BriX&lt;/a&gt;, Grab’s internal agent platform. A colleague asks a question in plain language, in the team’s ask-channel in Slack, in BriX, or in another agent tool. The agent finds the right context document, queries certified metrics or tables when it needs a number, and replies with its sources. Figure 1 shows one question and its answer.&lt;/p&gt;
+
+&lt;div class=&quot;post-image-section&quot;&gt;&lt;figure&gt;
+  &lt;img src=&quot;/img/part-1-analytics-agent-evals/figure-1.png&quot; alt=&quot;Redrawn BriX conversation in which the agent names its sources. Values and identifiers are masked.&quot; style=&quot;width:100%&quot; /&gt;
+  &lt;/figure&gt;
+&lt;/div&gt;
+
+&lt;p&gt;The approach has three parts. Context documents hold what analysts know about each domain. The agent routes each question to the right document and data. Evaluations check that the answers are right. Before this work, the context lived in analysts’ heads and scattered threads, so we wrote it down as reviewed documents for each domain. Each document has a stable identifier, so an evaluation case can name the exact document its answer must come from.&lt;/p&gt;
+
+&lt;div class=&quot;post-image-section&quot;&gt;&lt;figure&gt;
+  &lt;img src=&quot;/img/part-1-analytics-agent-evals/figure-2.png&quot; alt=&quot;Diagram of the route from a question through the system prompt and three routers to one document.&quot; style=&quot;width:100%&quot; /&gt;
+  &lt;/figure&gt;
+&lt;/div&gt;
+
+&lt;h2 id=&quot;reliability-and-where-evals-come-in&quot;&gt;Reliability, and where evals come in&lt;/h2&gt;
+
+&lt;p&gt;For the teams that rely on the agent, answers have to be right in the ways that matter: the right source, the right number, and the right caveats, every time they ask. The tone gives no clue. An answer built on the wrong table reads just as confidently as one built on the right source.&lt;/p&gt;
+
+&lt;p&gt;Reading answers is not enough. We have to measure reliability. Evaluations, or evals, are how we measure it. They come in two kinds:&lt;/p&gt;
+
+&lt;div class=&quot;post-image-section&quot;&gt;&lt;figure&gt;
+  &lt;img src=&quot;/img/part-1-analytics-agent-evals/table-1.png&quot; style=&quot;width:100%&quot; /&gt;
+  &lt;/figure&gt;
+&lt;/div&gt;
+
+&lt;p&gt;Offline evals have four parts: a golden dataset of questions with answer contracts, a triage rule that sends each failure to the right owner, a review loop that stops the agent from fitting its own exam, and a performance radar that looks beyond the correctness score.&lt;/p&gt;
+
+&lt;p&gt;The headline metric is the correctness score: the share of golden cases the agent answers correctly. We report it for every offline eval run. The other scores describe token use, tool calls, speed, and dataset health, and they never replace the correctness score.&lt;/p&gt;
+
+&lt;h2 id=&quot;the-first-exam-18-out-of-119&quot;&gt;The first exam: 18 out of 119&lt;/h2&gt;
+
+&lt;p&gt;Earlier this year, analysts wrote 119 questions about their own topics. Each question came with the answer they expected and the source it should come from. This set became the first version of the golden dataset. We ran the agent over all of them on the internal evaluation platform.&lt;/p&gt;
+
+&lt;p&gt;It passed 18, a correctness score of 15.1%. This is the starting point. The exam and the model both changed after this run, so later scores show progress and are not a controlled before-and-after. Every later number is measured against this one.&lt;/p&gt;
+
+&lt;p&gt;The failures were not random. Reading the traces showed the same few patterns again and again: the agent did not find the domain folder, found the folder and picked a neighbouring document, or found the document and answered with an adjacent metric. To fix those patterns at scale, we first had to make the exam itself trustworthy.&lt;/p&gt;
+
+&lt;h2 id=&quot;what-the-golden-dataset-looks-like&quot;&gt;What the golden dataset looks like&lt;/h2&gt;
+
+&lt;p&gt;Each question in the golden dataset is a golden case. A golden case has four fields: a name, the user input, context, and the expected output. The examples below use a placeholder, metric X. The expected output carries most of the weight. It is a pass contract that a grader can check, and that the next analyst can trace back to its source.&lt;/p&gt;
+
+&lt;div class=&quot;post-image-section&quot;&gt;&lt;figure&gt;
+  &lt;img src=&quot;/img/part-1-analytics-agent-evals/figure-3.png&quot; alt=&quot;Side-by-side illustration of a weak golden case and a strong pass contract, using placeholder values.&quot; style=&quot;width:100%&quot; /&gt;
+  &lt;/figure&gt;
+&lt;/div&gt;
+
+&lt;p&gt;A golden case must meet four rules before it enters the golden dataset:&lt;/p&gt;
+
+&lt;ol&gt;
+  &lt;li&gt;A fixed date. Write “as of 2026-05”, never “last week”.&lt;/li&gt;
+  &lt;li&gt;A named source. The metric, table, or document the answer must come from.&lt;/li&gt;
+  &lt;li&gt;A pass contract. The expected output states the metric, filters, and grain that a grader checks.&lt;/li&gt;
+  &lt;li&gt;Visible working. A data answer shows the query as well as the final number.&lt;/li&gt;
+&lt;/ol&gt;
+
+&lt;p&gt;The cases cover conceptual questions, data questions, clarification cases, and out-of-scope requests, such as asking the agent to change a production configuration, where the correct answer is a refusal.&lt;/p&gt;
+
+&lt;h2 id=&quot;every-failure-goes-to-the-right-owner&quot;&gt;Every failure goes to the right owner&lt;/h2&gt;
+
+&lt;p&gt;A low correctness score shows that something is wrong. The first trace reviews produced long lists of observations that belonged to nobody. We built a classification that sends each failed case to the place where the fix belongs, and each place has a named owner. The case itself is checked first, so nobody fixes the agent for a bad test.&lt;/p&gt;
+
+&lt;div class=&quot;post-image-section&quot;&gt;&lt;figure&gt;
+  &lt;img src=&quot;/img/part-1-analytics-agent-evals/figure-4.png&quot; alt=&quot;Flowchart that checks the golden case first, then routes a failure to a document, router, or agent owner.&quot; style=&quot;width:100%&quot; /&gt;
+  &lt;/figure&gt;
+&lt;/div&gt;
+
+&lt;h2 id=&quot;the-loop-run-by-the-analysts-who-own-the-questions&quot;&gt;The loop, run by the analysts who own the questions&lt;/h2&gt;
+
+&lt;p&gt;Each fix goes through the same cycle: author or fix a case or document, have it reviewed and merged, run the eval, triage the failures, fix what you own, and run again. A small set of agent skills carries each step, and analysts run the loop for their own teams.&lt;/p&gt;
+
+&lt;div class=&quot;post-image-section&quot;&gt;&lt;figure&gt;
+  &lt;img src=&quot;/img/part-1-analytics-agent-evals/figure-5.png&quot; alt=&quot;Cycle of authoring a change, human review, an eval run, and failure triage around the golden dataset.&quot; style=&quot;width:100%&quot; /&gt;
+  &lt;/figure&gt;
+&lt;/div&gt;
+
+&lt;p&gt;The skills can edit both the golden dataset and the context documents, so every change needs an analyst’s approval. Without that check, an agent could copy a case’s expected answer into a context document. The agent would then recite the answer rather than derive it, and the score would rise while the agent got no better. This is overfitting.&lt;/p&gt;
+
+&lt;p&gt;The skills only propose a diff. An analyst approves every change before the next run.&lt;/p&gt;
+
+&lt;p&gt;For the same reason, context documents stay independent of the exam. They hold definitions, formulas, source tables, and routing cues. They never hold an answer from the golden dataset, a hardcoded value, or a grading tolerance.&lt;/p&gt;
+
+&lt;h2 id=&quot;beyond-the-correctness-score-a-performance-radar&quot;&gt;Beyond the correctness score: a performance radar&lt;/h2&gt;
+
+&lt;p&gt;The correctness score says whether answers are right. It does not say how much tokens were used, or whether the exam itself is healthy. A case that passes after many tool calls and a long wait is close to failing: one more tool call can push it over the agent’s limit. Each eval run also reports five scores, each from 0 to 100, where higher is better:&lt;/p&gt;
+
+&lt;ul&gt;
+  &lt;li&gt;Correctness: the share of cases that pass.&lt;/li&gt;
+  &lt;li&gt;Tool efficiency: fewer tool calls per case, against the per-case budget.&lt;/li&gt;
+  &lt;li&gt;Speed: less time to answer.&lt;/li&gt;
+  &lt;li&gt;Token economy: fewer tokens per case.&lt;/li&gt;
+  &lt;li&gt;Dataset health: the share of cases that pass the validation gate.&lt;/li&gt;
+&lt;/ul&gt;
+
+&lt;p&gt;Drawn together, the five scores form a radar, and a healthy run fills the shape. The radar is diagnostic. It never changes the correctness score, but it shows where to look first. It also gave us a way to judge changes that do not move correctness, as the A/B test below shows.&lt;/p&gt;
+
+&lt;p&gt;After each run, every topic gets a report like the one below. The topic’s analyst reads it in numbered order: what ran, the score, who owns each failure, and then the failed traces.&lt;/p&gt;
+
+&lt;div class=&quot;post-image-section&quot;&gt;&lt;figure&gt;
+  &lt;img src=&quot;/img/part-1-analytics-agent-evals/figure-6.png&quot; alt=&quot;Sample topic report with a correctness score, failure owners, and a five-axis performance radar.&quot; style=&quot;width:100%&quot; /&gt;
+  &lt;/figure&gt;
+&lt;/div&gt;
+
+&lt;h3 id=&quot;an-ab-test-restructuring-one-topic&quot;&gt;An A/B test: restructuring one topic&lt;/h3&gt;
+
+&lt;p&gt;How we organise the context documents is a design choice, so we tested it like one. One topic kept 13 documents in one flat folder, and seven of them were variants of the same metric family competing in a single 12-row routing table. Version A kept that structure. Version B split the topic into two product folders, each with its own router, under a 5-row topic router. We ran the same cases on a pinned model against both versions, with nothing else changed.&lt;/p&gt;
+
+&lt;div class=&quot;post-image-section&quot;&gt;&lt;figure&gt;
+  &lt;img src=&quot;/img/part-1-analytics-agent-evals/figure-7.png&quot; alt=&quot;Diagram comparing one flat folder with one router to two product folders, each with its own router.&quot; style=&quot;width:100%&quot; /&gt;
+  &lt;/figure&gt;
+&lt;/div&gt;
+
+&lt;div class=&quot;post-image-section&quot;&gt;&lt;figure&gt;
+  &lt;img src=&quot;/img/part-1-analytics-agent-evals/figure-8.jpg&quot; alt=&quot;Radar chart comparing folder structures A and B. Correctness stays the same while cost scores improve.&quot; style=&quot;width:100%&quot; /&gt;
+  &lt;/figure&gt;
+&lt;/div&gt;
+
+&lt;p&gt;The median case used 28% fewer tokens, tool calls fell 9%, and the speed score rose from 84 to 87. Eleven of 12 paired cases used fewer tokens, and the pass count did not change. The clearest case moved behind its own product router and fell from 18 tool calls to 6. With a short table to read, the agent narrowed its search sooner instead of sweeping the whole folder.&lt;/p&gt;
+
+&lt;p&gt;In this run, the restructure cut tokens and tool calls, and the pass count stayed the same. The agent got cheaper and faster without losing accuracy.&lt;/p&gt;
+
+&lt;p&gt;The case for the restructure is cost and maintainability. This was one run for each version, so we read it as a direction. A second topic, restructured the same way, also got cheaper: 12% fewer tool calls and 15% fewer tokens.&lt;/p&gt;
+
+&lt;h2 id=&quot;how-the-score-moved-and-how-we-read-it&quot;&gt;How the score moved, and how we read it&lt;/h2&gt;
+
+&lt;p&gt;Each point on the chart below has a different cause, and two of the causes changed the exam itself.&lt;/p&gt;
+
+&lt;div class=&quot;post-image-section&quot;&gt;&lt;figure&gt;
+  &lt;img src=&quot;/img/part-1-analytics-agent-evals/figure-9.png&quot; alt=&quot;Line chart of the correctness score across five months as the exam grew from 119 to 301 cases.&quot; style=&quot;width:100%&quot; /&gt;
+  &lt;/figure&gt;
+&lt;/div&gt;
+
+&lt;h3 id=&quot;how-we-read-the-score&quot;&gt;How we read the score&lt;/h3&gt;
+
+&lt;p&gt;We score correctness with pass@1: every case runs once, and the correctness score is the share of cases in the golden dataset that pass. The target is 90%. We rerun the offline eval on a regular schedule, and after changes to context, prompts, or the model, so the score builds a history of single runs.&lt;/p&gt;
+
+&lt;p&gt;That history needs careful reading. A single run can move for reasons other than the change we made, so we read a gain from one run as a direction, and look for it to hold on the next periodic run.&lt;/p&gt;
+
+&lt;p&gt;We know the alternatives. Running each case k times gives pass@k, which counts a case as passed if any attempt passes. The &lt;a href=&quot;https://arxiv.org/abs/2406.12045&quot;&gt;τ-bench study&lt;/a&gt; uses the stricter pass^k, where every attempt must pass, and reports agents below 50% at one attempt and below 25% at eight. Repeated attempts multiply the cost of a run, so for now pass@1 on a regular schedule is the operating metric.&lt;/p&gt;
+
+&lt;h2 id=&quot;what-an-offline-exam-cannot-see&quot;&gt;What an offline exam cannot see&lt;/h2&gt;
+
+&lt;p&gt;An offline exam tests only the questions somebody thought to write down. It also tests them one at a time: every golden case has a single user input. Real questions from people using the production agent look different.&lt;/p&gt;
+
+&lt;div class=&quot;post-image-section&quot;&gt;&lt;figure&gt;
+  &lt;img src=&quot;/img/part-1-analytics-agent-evals/figure-10.png&quot; alt=&quot;Bar chart of how many asks appear in a production session over five months.&quot; style=&quot;width:100%&quot; /&gt;
+  &lt;/figure&gt;
+&lt;/div&gt;
+
+&lt;p&gt;The evaluation platform can already replay a fixed conversation history and grade only the next response. That is useful for a targeted regression: take a real conversation up to the point where the agent went wrong, and test whether the next answer is now correct. It cannot test how the agent handles a whole conversation, because the replayed history never reacts to what the agent says.&lt;/p&gt;
+
+&lt;p&gt;Real sessions also carry the strongest signal we do not yet use: a user who writes “no, I meant X”. That correction states the right answer in the user’s own words.&lt;/p&gt;
+
+&lt;h2 id=&quot;whats-next&quot;&gt;What’s next&lt;/h2&gt;
+
+&lt;p&gt;The exam keeps growing. Across Grab, golden datasets for the data agent now hold more than 5,000 questions, and every team has a target of at least 200. Each team writes cases for its own domain, so the total grows as more teams join, and we run and monitor the evals continuously.&lt;/p&gt;
+
+&lt;p&gt;The approach also works outside analytics. A golden dataset with answer contracts, a triage rule that routes each failure to an owner, and a review loop run by the domain experts apply to any agent that answers questions from a body of knowledge.&lt;/p&gt;
+
+&lt;p&gt;Next, we are building the online half of the loop: an intent-aware score for real production sessions, calibrated against human labels, that feeds new cases back into the exam. That is Part 2.&lt;/p&gt;
+
+&lt;p&gt;In the autonomy terms of &lt;a href=&quot;https://engineering.grab.com/how-ai-is-transforming-analytics&quot;&gt;How AI is transforming analytics at Grab&lt;/a&gt;, the exam is what lets an analyst hand routine questions to the agent and keep ownership of the answer. The golden dataset defines exactly which questions that handover covers.&lt;/p&gt;
+
+&lt;p&gt;&lt;small class=&quot;credits&quot;&gt;
+We thank Christian Coffrant, Benjamin Sin, and Avinaash Padmanabhan for their contributions to this work.
+&lt;/small&gt;&lt;/p&gt;
+
+&lt;h2 id=&quot;join-us&quot;&gt;Join us&lt;/h2&gt;
+
+&lt;p&gt;Grab is Southeast Asia’s leading superapp, serving over 900 cities across eight countries (Cambodia, Indonesia, Malaysia, Myanmar, the Philippines, Singapore, Thailand, and Vietnam). Through a single platform, millions of users access mobility, delivery, and digital financial services, including ride-hailing, food delivery, payments, lending, and digital banking via GXS Bank and GXBank. Founded in 2012, Grab’s mission is to drive Southeast Asia forward by creating economic empowerment for everyone while delivering sustainable financial performance and positive social impact.&lt;/p&gt;
+
+&lt;p&gt;Powered by technology and driven by heart, our mission is to drive Southeast Asia forward by creating economic empowerment for everyone. If this mission speaks to you, &lt;a href=&quot;https://www.grab.careers/en/&quot;&gt;join our team&lt;/a&gt; today!&lt;/p&gt;
+</description>
+        <pubDate>Sat, 05 Dec 2026 08:00:00 +0800</pubDate>
+        <link>https://engineering.grab.com/part-1-grading-an-analytics-agent</link>
+        <guid isPermaLink="true">https://engineering.grab.com/part-1-grading-an-analytics-agent</guid>
+        
+        <category>Artificial Intelligence</category>
+        
+        <category>Analytics</category>
+        
+        <category>Evaluation</category>
+        
+        <category>Data</category>
         
         <category>Engineering</category>
         
@@ -1800,128 +2003,6 @@ Aggregate signal for authorised public health evaluation
         <category>Analytics</category>
         
         <category>AI</category>
-        
-        
-        <category>Engineering</category>
-        
-      </item>
-    
-      <item>
-        <title>Powering AI-led research through simulation</title>
-        <description>&lt;h2 id=&quot;the-short-story&quot;&gt;The short story&lt;/h2&gt;
-
-&lt;p&gt;Consider a Friday evening. A food order arrives from a mall in the city center. One driver is nearby; another is finishing a drop-off and will be available shortly; a second order from the same mall may or may not appear in the next two minutes. Dispatch the nearby driver now, or hold briefly for a batching opportunity? The decision window is short.&lt;/p&gt;
-
-&lt;p&gt;A fulfillment marketplace makes these decisions continuously. Each one is small. Across a city, those decisions determine whether your dinner arrives hot and whether a driver’s hour is well spent.&lt;/p&gt;
-
-&lt;p&gt;And that is one decision. There are dozens more: how far to look for a driver, when two orders are worth combining, which of three waiting trips gets the one free bike, how long to keep trying before giving up. These decisions interact, and the setting that is right for Friday at seven is wrong for Tuesday at two. Together they define a space of possible strategies far larger than anyone could exhaustively explore.&lt;/p&gt;
-
-&lt;p&gt;We sample only about a dozen points in that space each year. Not for want of ideas: implementing each strategy costs weeks of engineering, and a production experiment takes weeks more to judge. Some questions have no production answer at all. Nobody can run last Saturday again with twenty percent fewer drivers. We were never short of compute resources, and never short of data. We were short of attempts.&lt;/p&gt;
-
-&lt;p&gt;&lt;strong&gt;So we built sim-rs, a simulator that makes each attempt take minutes, and connected agents that run experiments on it.&lt;/strong&gt;&lt;/p&gt;
-
-&lt;p&gt;&lt;code class=&quot;language-plaintext highlighter-rouge&quot;&gt;sim-rs&lt;/code&gt; is self-contained: it requires no production services or databases. The dispatch lifecycle runs in one compiled program alongside a separate dispatch service that is spawned locally and operates offline. Historical booking and driver data go in as plain files, together with a configuration describing the strategy to test. Simulated bookings, trips, drivers, and a single metrics report come out. Processing one city-day of marketplace activity takes tens of minutes, from raw input to finished report. One command in, one report out: a workflow as practical for a software agent as for an engineer.&lt;/p&gt;
-
-&lt;p&gt;That compact contract is what makes the simulator AI-friendly. Agents can change bounded components, run reproducible experiments, receive verdicts they cannot alter, and help keep both production logic and behavioral models current.&lt;/p&gt;
-
-&lt;h2 id=&quot;building-blocks&quot;&gt;Building blocks&lt;/h2&gt;
-
-&lt;h3 id=&quot;the-essential-components&quot;&gt;The essential components&lt;/h3&gt;
-
-&lt;p&gt;To model a marketplace, the simulator needs four core concepts:&lt;/p&gt;
-
-&lt;ul&gt;
-  &lt;li&gt;&lt;strong&gt;Bookings&lt;/strong&gt;: requests to move something (a passenger, a meal, a parcel), represented in one format regardless of the business vertical.&lt;/li&gt;
-  &lt;li&gt;&lt;strong&gt;Drivers&lt;/strong&gt;: simulated workers with a location, a shift, a vehicle, and a queue of work.&lt;/li&gt;
-  &lt;li&gt;&lt;strong&gt;Trips&lt;/strong&gt;: units assigned to drivers, containing one booking or several batched into a multi-stop route.&lt;/li&gt;
-  &lt;li&gt;&lt;strong&gt;Ticks&lt;/strong&gt;: simulated time, advancing in fixed steps. Nobody waits in real time.&lt;/li&gt;
-&lt;/ul&gt;
-
-&lt;p&gt;At each tick, the simulator runs the following sequence:&lt;/p&gt;
-
-&lt;ol&gt;
-  &lt;li&gt;&lt;strong&gt;Demand arrives.&lt;/strong&gt; Historical (or synthesized) bookings whose time has come enter the pool.&lt;/li&gt;
-  &lt;li&gt;&lt;strong&gt;Supply moves.&lt;/strong&gt; Drivers come on shift, advance along routes, go idle, and reposition.&lt;/li&gt;
-  &lt;li&gt;&lt;strong&gt;Pre-dispatch cancellations are applied.&lt;/strong&gt; Cancellation models, including survival-analysis models trained on real behavior, determine which bookings leave the pool.&lt;/li&gt;
-  &lt;li&gt;&lt;strong&gt;Dispatch happens.&lt;/strong&gt; Bookings are batched into trips, trips are matched to drivers by an optimization solver, and a &lt;em&gt;recycling&lt;/em&gt; step decides, for each trip, whether to send it now, hold it, or split it back into bookings and try again later.&lt;/li&gt;
-  &lt;li&gt;&lt;strong&gt;Post-dispatch cancellations are applied.&lt;/strong&gt; These include passenger and driver cancellations.&lt;/li&gt;
-  &lt;li&gt;&lt;strong&gt;Outcomes are recorded.&lt;/strong&gt; Every booking, trip, and driver outcome is written to the run outputs.&lt;/li&gt;
-&lt;/ol&gt;
-
-&lt;p&gt;Crucially, this is a &lt;em&gt;closed loop&lt;/em&gt;: today’s dispatch decisions change where drivers end up, which changes what’s possible next tick. That feedback produces second-order effects that a static replay, one that scores historical decisions without updating future supply, cannot show. Supply may dry up in a hot zone, or one bad dispatch rule may cascade into a wave of cancellations.&lt;/p&gt;
-
-&lt;div class=&quot;post-image-section&quot;&gt;&lt;figure&gt;
-  &lt;img src=&quot;/img/ai-through-simulation/figure-1.png&quot; alt=&quot;Marketplace simulation tick loop from demand through dispatch to recorded outcomes&quot; style=&quot;width:70%&quot; /&gt;&lt;figcaption align=&quot;middle&quot;&gt;Figure 1. Simulator sequence.&lt;/figcaption&gt;
-  &lt;/figure&gt;
-&lt;/div&gt;
-
-&lt;p&gt;That loop is only the mechanism. Making it a lab takes three further properties: configurability; reproducibility and auditability; and reliable comparison.&lt;/p&gt;
-
-&lt;p&gt;&lt;strong&gt;1. Interchangeable stages.&lt;/strong&gt; The major dispatch stages are pluggable. Batching, allocation, cancellation, routing, driver movement, and recycling are each exposed through an interface with interchangeable implementations selected by configuration. This turns a fixed pipeline into an experimental platform: the component under study can be swapped while everything around it stays unchanged. The same mechanism determines which marketplace is being simulated. Ride-hailing, food delivery, parcel delivery, or all three sharing one driver pool are configuration choices within the same codebase, not separate simulators.&lt;/p&gt;
-
-&lt;p&gt;&lt;strong&gt;2. Self-contained runs.&lt;/strong&gt; Each experiment is a small, portable package containing its configuration files, input data, source revision, metrics report, and detailed outputs. Anyone holding that package can recreate the setup, whether a reviewer, teammate, agent, or the original author six months later. The report identifies the configured components and headline metrics, while the supplementary per-booking, per-trip, and per-driver outputs let reviewers recompute those metrics and investigate unexpected outcomes without relying on separate notes or systems.&lt;/p&gt;
-
-&lt;p&gt;&lt;strong&gt;3. Experiments &lt;em&gt;inside&lt;/em&gt; the simulation.&lt;/strong&gt; Production marketplaces have experimentation platforms, so our simulator ships with one too. Experimentable fields can define multiple treatment arms assigned through the same time-based switchbacks, spatial splits, or cell-and-hour schemes used in production. Each booking records its resolved arm for traceability. Running these A/B/n comparisons together exposes every arm to the same demand, drivers, marketplace dynamics, noise, and biases. By reproducing both the conditions and assignment design of a marketplace experiment, simulated insights are more likely to translate into effects observed in production.&lt;/p&gt;
-
-&lt;h2 id=&quot;automating-the-research-cycle&quot;&gt;Automating the research cycle&lt;/h2&gt;
-
-&lt;p&gt;Agents do two jobs here, and both need the same environment: searching for strategies that beat the incumbent, and keeping the simulator sufficiently faithful for that search to mean something.&lt;/p&gt;
-
-&lt;h3 id=&quot;searching-for-better-strategies&quot;&gt;Searching for better strategies&lt;/h3&gt;
-
-&lt;p&gt;We connect agents to that interface through autoresearch, an automated loop that runs the research cycle end to end. An agent proposes a change, implements it in source code, tests it, and acts on the verdict. A candidate survives only if it improves the target metric and passes every required check; otherwise it is rolled back and the loop continues. The objective may be a marketplace outcome such as orders-throughput or a software measure such as execution time. What matters is a repeatable command-and-metric contract that both humans and agents can use.&lt;/p&gt;
-
-&lt;div class=&quot;post-image-section&quot;&gt;&lt;figure&gt;
-  &lt;img src=&quot;/img/ai-through-simulation/figure-2.png&quot; alt=&quot;Automated research loop connecting an agent to the simulator and evaluation checks&quot; style=&quot;width:70%&quot; /&gt;&lt;figcaption align=&quot;middle&quot;&gt;&lt;/figcaption&gt;
-  &lt;/figure&gt;
-&lt;/div&gt;
-
-&lt;p&gt;The first failure mode we encountered was specification gaming. Given a target and a loophole, an agent may find the shortest path to the number rather than the improvement we intended. Ours discovered that changing fields used by pre-dispatch cancellation could reduce cancellations and raise completion without improving a single dispatch decision. The metric moved; nothing real had improved. Rather than relying on instructions alone, we built four safeguards into the environment:&lt;/p&gt;
-
-&lt;ul&gt;
-  &lt;li&gt;&lt;strong&gt;Core data is immutable.&lt;/strong&gt; Modules under test may change only the state exposed by their interfaces. An attempt to manipulate protected fields fails to compile instead of producing a misleading result.&lt;/li&gt;
-  &lt;li&gt;&lt;strong&gt;The verdict is computed, not judged.&lt;/strong&gt; The simulator computes its own metrics, which the agent can read but not redefine. Executable checks apply calibrated tolerance bands, verify equivalent outputs where required, and run the tests. The agent never judges its own work.&lt;/li&gt;
-  &lt;li&gt;&lt;strong&gt;Changes are scoped, checked, and reversible.&lt;/strong&gt; Each experiment runs on its own branch within a declared writable scope, which is checked against the resulting diff. The grading machinery remains outside that scope, regressions cost only a discarded branch, and every surviving change is bounded enough to review in full.&lt;/li&gt;
-  &lt;li&gt;&lt;strong&gt;Changes are checked at two levels.&lt;/strong&gt; It first rejects changes that violate type contracts, ownership rules, interface boundaries, or concurrency requirements. The evaluation harness then applies checks suited to the objective: performance work must preserve expected outputs, while strategy experiments must satisfy domain constraints and outcome thresholds.&lt;/li&gt;
-&lt;/ul&gt;
-
-&lt;p&gt;The speed that matters is the speed of an adaptive research loop, not simulation runtime alone: each iteration uses previous results to propose the next change, then implements, compiles, runs, scores, and decides whether to keep it. The simulator returns a verdict in milliseconds for benchmarks or tens of minutes for a full-day replay, while autoresearch carries each verdict into the next attempt without human handoffs. This turns an overnight run into a connected sequence of evidence-driven experiments, with the safeguards above ensuring that faster iteration compounds reliable evidence rather than mistakes.&lt;/p&gt;
-
-&lt;p&gt;One outcome is the familiar purpose of simulation: discovering better marketplace strategies. When asked to explore trip-recycling policy, the loop turned an emerging human intuition into a concrete rule: &lt;em&gt;hold batched orders only as long as service-level deadlines permit&lt;/em&gt;, maximizing the chance that another nearby order joins the trip. Because the result is human-readable code, engineers can review, audit, and deploy it like any other pull request.&lt;/p&gt;
-
-&lt;p&gt;The same machinery also improves the simulator itself. Over several nights of unattended operation, we aimed the agents at two hot paths in its dispatch logic: the checks that decide which drivers are eligible for a trip, and the pass that adjusts the cost of every driver-and-trip pairing before the solver chooses an assignment. Across roughly 150 logged experiments, three out of four attempts failed to build or were rejected by later gates. The eligibility checks ended up about 10 times faster, and the cost pass about 24 times faster. Because these paths run repeatedly in every replay, improvements compound across subsequent research. Faster and more efficient runs enable testing of more ideas across more markets and dates, repeat runs to separate signal from noise, and validate results more rigorously. Shorter runs also tighten the feedback loop from verdict to next proposal, so improving the instrument accelerates and strengthens every search performed with it.&lt;/p&gt;
-
-&lt;p&gt;Execution time is only one possible objective: pointing the same machinery at orders-throughput changes the research question, not the loop itself. Regardless, whatever the objective, the result is only as trustworthy as the simulator behind it. An agent can optimize only the world it is given; if that world has drifted from production, a faster loop will merely produce misleading answers sooner.&lt;/p&gt;
-
-&lt;h3 id=&quot;keeping-the-simulator-faithful&quot;&gt;Keeping the simulator faithful&lt;/h3&gt;
-
-&lt;p&gt;A simulator is a claim about the world: that this is how the system behaves and that this is how the people within it respond. Both halves of that claim decay. Production logic changes continuously, while models of passenger and driver behavior grow stale as new product features reshape how people act. A simulator that has drifted from the world produces misleading insights and innovations that fail in production. So the second job we give agents is to keep the simulator faithful.&lt;/p&gt;
-
-&lt;p&gt;The system half is a translation problem, and coding agents are particularly good at it. An agent can read a component’s production implementation and implement equivalent logic behind the simulator’s corresponding interface, translating directly from source code rather than from a written description that may already be stale. The result remains a candidate until parity checks show that it matches the production behavior being modeled.&lt;/p&gt;
-
-&lt;p&gt;The behavioral half cannot be translated, because no source file tells us how a passenger will behave. It must be inferred from what people actually do. Here, we redirect the same autoresearch loop from dispatch-code optimization to behavioral modeling. It proposes, fits, and scores candidate models, exploring which features predict cancellation and how their effects should be represented. The test is not only how closely a model explains its training data, but also how well it generalizes to held-out data. A model that fits last Tuesday perfectly and next Tuesday poorly does not make the simulator more faithful; it makes the lab more confidently wrong.&lt;/p&gt;
-
-&lt;p&gt;The pieces are simple: a realistic marketplace model, swappable parts, repeatable experiments, honest scoring, and an easy way to undo failures. Together, they give agents a safe place to test and improve ideas. &lt;strong&gt;Everyone is racing to give AI a bigger brain. We got further by giving it a better lab: a place where it can try a thousand ideas, be wrong cheaply, and receive an honest verdict.&lt;/strong&gt;&lt;/p&gt;
-
-&lt;h2 id=&quot;join-us&quot;&gt;Join us&lt;/h2&gt;
-
-&lt;p&gt;Grab is Southeast Asia’s leading superapp, serving over 900 cities across eight countries (Cambodia, Indonesia, Malaysia, Myanmar, the Philippines, Singapore, Thailand, and Vietnam). Through a single platform, millions of users access mobility, delivery, and digital financial services, including ride-hailing, food delivery, payments, lending, and digital banking via GXS Bank and GXBank. Founded in 2012, Grab’s mission is to drive Southeast Asia forward by creating economic empowerment for everyone while delivering sustainable financial performance and positive social impact.&lt;/p&gt;
-
-&lt;p&gt;Powered by technology and driven by heart, our mission is to drive Southeast Asia forward by creating economic empowerment for everyone. If this mission speaks to you, &lt;a href=&quot;hhttps://grb.to/pwr_ai_research&quot;&gt;join our team&lt;/a&gt; today!&lt;/p&gt;
-</description>
-        <pubDate>Mon, 05 Oct 2026 08:00:00 +0800</pubDate>
-        <link>https://engineering.grab.com/powering-ai-led-research-through-simulation</link>
-        <guid isPermaLink="true">https://engineering.grab.com/powering-ai-led-research-through-simulation</guid>
-        
-        <category>AI</category>
-        
-        <category>Dispatch</category>
-        
-        <category>Engineering</category>
-        
-        <category>Experiment</category>
-        
-        <category>Machine Learning</category>
         
         
         <category>Engineering</category>
