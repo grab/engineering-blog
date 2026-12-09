@@ -5,7 +5,7 @@ title: 'How a shared merchant data service can degrade gracefully'
 date: 2026-11-18 00:00:00
 authors: [kang.huang, zhouchun.wang]
 categories: [Engineering]
-tags: [Resilience, Caching, Merchant Data, Backend, Engineering]
+tags: [Resiliency, Caching, Merchant Data, Backend, Engineering]
 comments: true
 cover_photo: /img/degrade-merchant-data/banner-img.png
 excerpt: "A cache disruption turned database fallbacks into an amplifier for a shared merchant data service. Here is how we bounded fallback work, isolated workloads by priority, gave responders scoped controls, and moved safe degradation into the client SDK."
@@ -186,4 +186,4 @@ A shared service cannot make its dependencies infallible. Cache systems can fail
 
 Grab is Southeast Asia's leading superapp, serving over 900 cities across eight countries (Cambodia, Indonesia, Malaysia, Myanmar, the Philippines, Singapore, Thailand, and Vietnam). Through a single platform, millions of users access mobility, delivery, and digital financial services, including ride-hailing, food delivery, payments, lending, and digital banking via GXS Bank and GXBank. Founded in 2012, Grab's mission is to drive Southeast Asia forward by creating economic empowerment for everyone while delivering sustainable financial performance and positive social impact.
 
-Powered by technology and driven by heart, our mission is to drive Southeast Asia forward by creating economic empowerment for everyone. If this mission speaks to you, [join our team](https://www.grab.careers/en/) today!
+Powered by technology and driven by heart, our mission is to drive Southeast Asia forward by creating economic empowerment for everyone. If this mission speaks to you, [join our team](https://grb.to/data_degrade) today!

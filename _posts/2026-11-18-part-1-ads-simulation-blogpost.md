@@ -5,7 +5,7 @@ title: 'Part 1: Simulation-first AI experimentation for ads at Grab'
 date: 2026-11-23 00:00:00
 authors: [abhinav.rai, chongyu.zhou, nguyenminhchau.le, yvonne.wong]
 categories: [Engineering]
-tags: [Artificial Intelligence, Advertising, Simulation, Experimentation, Engineering]
+tags: [AI, Advertising, Simulation, Experiment, Engineering]
 comments: true
 cover_photo: /img/part-1-ads-simulation/banner-img.png
 excerpt: "Grab built an offline ads simulator to replay historical auctions, evaluate bidding, ranking, and pacing strategies against business and user guardrails, and send a smaller set of vetted candidates into live A/B tests."
@@ -131,4 +131,4 @@ We gratefully acknowledge Allen Lin and Jianning Zhang from Grab's DNA Data Scie
 
 Grab is Southeast Asia's leading superapp, serving over 900 cities across eight countries (Cambodia, Indonesia, Malaysia, Myanmar, the Philippines, Singapore, Thailand, and Vietnam). Through a single platform, millions of users access mobility, delivery, and digital financial services, including ride-hailing, food delivery, payments, lending, and digital banking via GXS Bank and GXBank. Founded in 2012, Grab's mission is to drive Southeast Asia forward by creating economic empowerment for everyone while delivering sustainable financial performance and positive social impact.
 
-Powered by technology and driven by heart, our mission is to drive Southeast Asia forward by creating economic empowerment for everyone. If this mission speaks to you, [join our team](https://www.grab.careers/en/) today!
+Powered by technology and driven by heart, our mission is to drive Southeast Asia forward by creating economic empowerment for everyone. If this mission speaks to you, [join our team](https://grb.to/part_1_ads_simulation) today!

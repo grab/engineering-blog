@@ -5,7 +5,7 @@ title: 'How Grab built Scarlet: the AI teammate that turns a Slack message into 
 date: 2026-11-23 00:00:00
 authors: [ayan.chatterjee, nipun.soni, rishi.raj, sneh.agrawal]
 categories: [Engineering]
-tags: [AI, Artificial Intelligence, Analytics, Database, Automation]
+tags: [AI, Analytics, Database, Automation]
 comments: true
 cover_photo: /img/scarlet/banner-img.png
 excerpt: "Scarlet turns a Slack message, a Jira label, or a call from another agent into a reviewed merge request. This post shares how a skill library, data testing, and per-user access let it grow across Grab's data teams."
@@ -247,4 +247,4 @@ The first post drew the line at anything that changes production: those actions 
 
 Grab is Southeast Asia's leading superapp, serving over 900 cities across eight countries (Cambodia, Indonesia, Malaysia, Myanmar, the Philippines, Singapore, Thailand, and Vietnam). Through a single platform, millions of users access mobility, delivery, and digital financial services, including ride-hailing, food delivery, payments, lending, and digital banking via GXS Bank and GXBank. Founded in 2012, Grab's mission is to drive Southeast Asia forward by creating economic empowerment for everyone while delivering sustainable financial performance and positive social impact.
 
-Powered by technology and driven by heart, our mission is to drive Southeast Asia forward by creating economic empowerment for everyone. If this mission speaks to you, [join our team](https://www.grab.careers/en/) today!
+Powered by technology and driven by heart, our mission is to drive Southeast Asia forward by creating economic empowerment for everyone. If this mission speaks to you, [join our team](https://grb.to/scarlet) today!
