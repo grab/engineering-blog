@@ -6,9 +6,212 @@
 </description>
     <link>https://engineering.grab.com/</link>
     <atom:link href="https://engineering.grab.com/feed.xml" rel="self" type="application/rss+xml" />
-    <pubDate>Wed, 09 Dec 2026 12:04:48 +0800</pubDate>
-    <lastBuildDate>Wed, 09 Dec 2026 12:04:48 +0800</lastBuildDate>
+    <pubDate>Wed, 09 Dec 2026 12:32:05 +0800</pubDate>
+    <lastBuildDate>Wed, 09 Dec 2026 12:32:05 +0800</lastBuildDate>
     <generator>Jekyll v4.4.1</generator>
+    
+      <item>
+        <title>Part 1: Grading an analytics agent like an exam</title>
+        <description>&lt;p&gt;Teams across Grab ask an artificial intelligence (AI) agent about fulfilment metrics, and its answers read confidently whether or not they are right. We measure that reliability with an exam written by the analysts who own each topic, a triage rule that routes each failure to the person who can fix it, and a human review that stops the agent from fitting its own exam.&lt;/p&gt;
+
+&lt;h2 id=&quot;the-short-version&quot;&gt;The short version&lt;/h2&gt;
+
+&lt;p&gt;The first time we graded the agent, it had a correctness score of 15.1%. Four months later the correctness score was 91.4%. Every question has an answer contract: the source, the table, the filters, and the value. Every failed question is routed to the owner who can fix it. A defective question is ruled out first, so nobody fixes the agent for a bad test.&lt;/p&gt;
+
+&lt;p&gt;Beyond the correctness score, a five-axis performance radar tracks token use and dataset health. We used it to A/B test a change to how the documents are organised. We score with pass@1, one attempt per question, and rerun the eval on a regular schedule. We read one run as a direction, and look for a change to hold on the next run.&lt;/p&gt;
+
+&lt;h2 id=&quot;the-agent-and-our-approach&quot;&gt;The agent and our approach&lt;/h2&gt;
+
+&lt;p&gt;Fulfilment Analytics answers questions from teams across Grab’s delivery and mobility marketplace: product, design, analytics, engineering, marketplace, and the country teams that run operations in each market. To answer them faster, we built an analytics agent on &lt;a href=&quot;https://engineering.grab.com/how-ai-is-transforming-analytics&quot;&gt;BriX&lt;/a&gt;, Grab’s internal agent platform. A colleague asks a question in plain language, in the team’s ask-channel in Slack, in BriX, or in another agent tool. The agent finds the right context document, queries certified metrics or tables when it needs a number, and replies with its sources. Figure 1 shows one question and its answer.&lt;/p&gt;
+
+&lt;div class=&quot;post-image-section&quot;&gt;&lt;figure&gt;
+  &lt;img src=&quot;/img/part-1-analytics-agent-evals/figure-1.png&quot; alt=&quot;Redrawn BriX conversation in which the agent names its sources. Values and identifiers are masked.&quot; style=&quot;width:100%&quot; /&gt;
+  &lt;/figure&gt;
+&lt;/div&gt;
+
+&lt;p&gt;The approach has three parts. Context documents hold what analysts know about each domain. The agent routes each question to the right document and data. Evaluations check that the answers are right. Before this work, the context lived in analysts’ heads and scattered threads, so we wrote it down as reviewed documents for each domain. Each document has a stable identifier, so an evaluation case can name the exact document its answer must come from.&lt;/p&gt;
+
+&lt;div class=&quot;post-image-section&quot;&gt;&lt;figure&gt;
+  &lt;img src=&quot;/img/part-1-analytics-agent-evals/figure-2.png&quot; alt=&quot;Diagram of the route from a question through the system prompt and three routers to one document.&quot; style=&quot;width:100%&quot; /&gt;
+  &lt;/figure&gt;
+&lt;/div&gt;
+
+&lt;h2 id=&quot;reliability-and-where-evals-come-in&quot;&gt;Reliability, and where evals come in&lt;/h2&gt;
+
+&lt;p&gt;For the teams that rely on the agent, answers have to be right in the ways that matter: the right source, the right number, and the right caveats, every time they ask. The tone gives no clue. An answer built on the wrong table reads just as confidently as one built on the right source.&lt;/p&gt;
+
+&lt;p&gt;Reading answers is not enough. We have to measure reliability. Evaluations, or evals, are how we measure it. They come in two kinds:&lt;/p&gt;
+
+&lt;div class=&quot;post-image-section&quot;&gt;&lt;figure&gt;
+  &lt;img src=&quot;/img/part-1-analytics-agent-evals/table-1.png&quot; style=&quot;width:100%&quot; /&gt;
+  &lt;/figure&gt;
+&lt;/div&gt;
+
+&lt;p&gt;Offline evals have four parts: a golden dataset of questions with answer contracts, a triage rule that sends each failure to the right owner, a review loop that stops the agent from fitting its own exam, and a performance radar that looks beyond the correctness score.&lt;/p&gt;
+
+&lt;p&gt;The headline metric is the correctness score: the share of golden cases the agent answers correctly. We report it for every offline eval run. The other scores describe token use, tool calls, speed, and dataset health, and they never replace the correctness score.&lt;/p&gt;
+
+&lt;h2 id=&quot;the-first-exam-18-out-of-119&quot;&gt;The first exam: 18 out of 119&lt;/h2&gt;
+
+&lt;p&gt;Earlier this year, analysts wrote 119 questions about their own topics. Each question came with the answer they expected and the source it should come from. This set became the first version of the golden dataset. We ran the agent over all of them on the internal evaluation platform.&lt;/p&gt;
+
+&lt;p&gt;It passed 18, a correctness score of 15.1%. This is the starting point. The exam and the model both changed after this run, so later scores show progress and are not a controlled before-and-after. Every later number is measured against this one.&lt;/p&gt;
+
+&lt;p&gt;The failures were not random. Reading the traces showed the same few patterns again and again: the agent did not find the domain folder, found the folder and picked a neighbouring document, or found the document and answered with an adjacent metric. To fix those patterns at scale, we first had to make the exam itself trustworthy.&lt;/p&gt;
+
+&lt;h2 id=&quot;what-the-golden-dataset-looks-like&quot;&gt;What the golden dataset looks like&lt;/h2&gt;
+
+&lt;p&gt;Each question in the golden dataset is a golden case. A golden case has four fields: a name, the user input, context, and the expected output. The examples below use a placeholder, metric X. The expected output carries most of the weight. It is a pass contract that a grader can check, and that the next analyst can trace back to its source.&lt;/p&gt;
+
+&lt;div class=&quot;post-image-section&quot;&gt;&lt;figure&gt;
+  &lt;img src=&quot;/img/part-1-analytics-agent-evals/figure-3.png&quot; alt=&quot;Side-by-side illustration of a weak golden case and a strong pass contract, using placeholder values.&quot; style=&quot;width:100%&quot; /&gt;
+  &lt;/figure&gt;
+&lt;/div&gt;
+
+&lt;p&gt;A golden case must meet four rules before it enters the golden dataset:&lt;/p&gt;
+
+&lt;ol&gt;
+  &lt;li&gt;A fixed date. Write “as of 2026-05”, never “last week”.&lt;/li&gt;
+  &lt;li&gt;A named source. The metric, table, or document the answer must come from.&lt;/li&gt;
+  &lt;li&gt;A pass contract. The expected output states the metric, filters, and grain that a grader checks.&lt;/li&gt;
+  &lt;li&gt;Visible working. A data answer shows the query as well as the final number.&lt;/li&gt;
+&lt;/ol&gt;
+
+&lt;p&gt;The cases cover conceptual questions, data questions, clarification cases, and out-of-scope requests, such as asking the agent to change a production configuration, where the correct answer is a refusal.&lt;/p&gt;
+
+&lt;h2 id=&quot;every-failure-goes-to-the-right-owner&quot;&gt;Every failure goes to the right owner&lt;/h2&gt;
+
+&lt;p&gt;A low correctness score shows that something is wrong. The first trace reviews produced long lists of observations that belonged to nobody. We built a classification that sends each failed case to the place where the fix belongs, and each place has a named owner. The case itself is checked first, so nobody fixes the agent for a bad test.&lt;/p&gt;
+
+&lt;div class=&quot;post-image-section&quot;&gt;&lt;figure&gt;
+  &lt;img src=&quot;/img/part-1-analytics-agent-evals/figure-4.png&quot; alt=&quot;Flowchart that checks the golden case first, then routes a failure to a document, router, or agent owner.&quot; style=&quot;width:100%&quot; /&gt;
+  &lt;/figure&gt;
+&lt;/div&gt;
+
+&lt;h2 id=&quot;the-loop-run-by-the-analysts-who-own-the-questions&quot;&gt;The loop, run by the analysts who own the questions&lt;/h2&gt;
+
+&lt;p&gt;Each fix goes through the same cycle: author or fix a case or document, have it reviewed and merged, run the eval, triage the failures, fix what you own, and run again. A small set of agent skills carries each step, and analysts run the loop for their own teams.&lt;/p&gt;
+
+&lt;div class=&quot;post-image-section&quot;&gt;&lt;figure&gt;
+  &lt;img src=&quot;/img/part-1-analytics-agent-evals/figure-5.png&quot; alt=&quot;Cycle of authoring a change, human review, an eval run, and failure triage around the golden dataset.&quot; style=&quot;width:100%&quot; /&gt;
+  &lt;/figure&gt;
+&lt;/div&gt;
+
+&lt;p&gt;The skills can edit both the golden dataset and the context documents, so every change needs an analyst’s approval. Without that check, an agent could copy a case’s expected answer into a context document. The agent would then recite the answer rather than derive it, and the score would rise while the agent got no better. This is overfitting.&lt;/p&gt;
+
+&lt;p&gt;The skills only propose a diff. An analyst approves every change before the next run.&lt;/p&gt;
+
+&lt;p&gt;For the same reason, context documents stay independent of the exam. They hold definitions, formulas, source tables, and routing cues. They never hold an answer from the golden dataset, a hardcoded value, or a grading tolerance.&lt;/p&gt;
+
+&lt;h2 id=&quot;beyond-the-correctness-score-a-performance-radar&quot;&gt;Beyond the correctness score: a performance radar&lt;/h2&gt;
+
+&lt;p&gt;The correctness score says whether answers are right. It does not say how much tokens were used, or whether the exam itself is healthy. A case that passes after many tool calls and a long wait is close to failing: one more tool call can push it over the agent’s limit. Each eval run also reports five scores, each from 0 to 100, where higher is better:&lt;/p&gt;
+
+&lt;ul&gt;
+  &lt;li&gt;Correctness: the share of cases that pass.&lt;/li&gt;
+  &lt;li&gt;Tool efficiency: fewer tool calls per case, against the per-case budget.&lt;/li&gt;
+  &lt;li&gt;Speed: less time to answer.&lt;/li&gt;
+  &lt;li&gt;Token economy: fewer tokens per case.&lt;/li&gt;
+  &lt;li&gt;Dataset health: the share of cases that pass the validation gate.&lt;/li&gt;
+&lt;/ul&gt;
+
+&lt;p&gt;Drawn together, the five scores form a radar, and a healthy run fills the shape. The radar is diagnostic. It never changes the correctness score, but it shows where to look first. It also gave us a way to judge changes that do not move correctness, as the A/B test below shows.&lt;/p&gt;
+
+&lt;p&gt;After each run, every topic gets a report like the one below. The topic’s analyst reads it in numbered order: what ran, the score, who owns each failure, and then the failed traces.&lt;/p&gt;
+
+&lt;div class=&quot;post-image-section&quot;&gt;&lt;figure&gt;
+  &lt;img src=&quot;/img/part-1-analytics-agent-evals/figure-6.png&quot; alt=&quot;Sample topic report with a correctness score, failure owners, and a five-axis performance radar.&quot; style=&quot;width:100%&quot; /&gt;
+  &lt;/figure&gt;
+&lt;/div&gt;
+
+&lt;h3 id=&quot;an-ab-test-restructuring-one-topic&quot;&gt;An A/B test: restructuring one topic&lt;/h3&gt;
+
+&lt;p&gt;How we organise the context documents is a design choice, so we tested it like one. One topic kept 13 documents in one flat folder, and seven of them were variants of the same metric family competing in a single 12-row routing table. Version A kept that structure. Version B split the topic into two product folders, each with its own router, under a 5-row topic router. We ran the same cases on a pinned model against both versions, with nothing else changed.&lt;/p&gt;
+
+&lt;div class=&quot;post-image-section&quot;&gt;&lt;figure&gt;
+  &lt;img src=&quot;/img/part-1-analytics-agent-evals/figure-7.png&quot; alt=&quot;Diagram comparing one flat folder with one router to two product folders, each with its own router.&quot; style=&quot;width:100%&quot; /&gt;
+  &lt;/figure&gt;
+&lt;/div&gt;
+
+&lt;div class=&quot;post-image-section&quot;&gt;&lt;figure&gt;
+  &lt;img src=&quot;/img/part-1-analytics-agent-evals/figure-8.jpg&quot; alt=&quot;Radar chart comparing folder structures A and B. Correctness stays the same while cost scores improve.&quot; style=&quot;width:100%&quot; /&gt;
+  &lt;/figure&gt;
+&lt;/div&gt;
+
+&lt;p&gt;The median case used 28% fewer tokens, tool calls fell 9%, and the speed score rose from 84 to 87. Eleven of 12 paired cases used fewer tokens, and the pass count did not change. The clearest case moved behind its own product router and fell from 18 tool calls to 6. With a short table to read, the agent narrowed its search sooner instead of sweeping the whole folder.&lt;/p&gt;
+
+&lt;p&gt;In this run, the restructure cut tokens and tool calls, and the pass count stayed the same. The agent got cheaper and faster without losing accuracy.&lt;/p&gt;
+
+&lt;p&gt;The case for the restructure is cost and maintainability. This was one run for each version, so we read it as a direction. A second topic, restructured the same way, also got cheaper: 12% fewer tool calls and 15% fewer tokens.&lt;/p&gt;
+
+&lt;h2 id=&quot;how-the-score-moved-and-how-we-read-it&quot;&gt;How the score moved, and how we read it&lt;/h2&gt;
+
+&lt;p&gt;Each point on the chart below has a different cause, and two of the causes changed the exam itself.&lt;/p&gt;
+
+&lt;div class=&quot;post-image-section&quot;&gt;&lt;figure&gt;
+  &lt;img src=&quot;/img/part-1-analytics-agent-evals/figure-9.png&quot; alt=&quot;Line chart of the correctness score across five months as the exam grew from 119 to 301 cases.&quot; style=&quot;width:100%&quot; /&gt;
+  &lt;/figure&gt;
+&lt;/div&gt;
+
+&lt;h3 id=&quot;how-we-read-the-score&quot;&gt;How we read the score&lt;/h3&gt;
+
+&lt;p&gt;We score correctness with pass@1: every case runs once, and the correctness score is the share of cases in the golden dataset that pass. The target is 90%. We rerun the offline eval on a regular schedule, and after changes to context, prompts, or the model, so the score builds a history of single runs.&lt;/p&gt;
+
+&lt;p&gt;That history needs careful reading. A single run can move for reasons other than the change we made, so we read a gain from one run as a direction, and look for it to hold on the next periodic run.&lt;/p&gt;
+
+&lt;p&gt;We know the alternatives. Running each case k times gives pass@k, which counts a case as passed if any attempt passes. The &lt;a href=&quot;https://arxiv.org/abs/2406.12045&quot;&gt;τ-bench study&lt;/a&gt; uses the stricter pass^k, where every attempt must pass, and reports agents below 50% at one attempt and below 25% at eight. Repeated attempts multiply the cost of a run, so for now pass@1 on a regular schedule is the operating metric.&lt;/p&gt;
+
+&lt;h2 id=&quot;what-an-offline-exam-cannot-see&quot;&gt;What an offline exam cannot see&lt;/h2&gt;
+
+&lt;p&gt;An offline exam tests only the questions somebody thought to write down. It also tests them one at a time: every golden case has a single user input. Real questions from people using the production agent look different.&lt;/p&gt;
+
+&lt;div class=&quot;post-image-section&quot;&gt;&lt;figure&gt;
+  &lt;img src=&quot;/img/part-1-analytics-agent-evals/figure-10.png&quot; alt=&quot;Bar chart of how many asks appear in a production session over five months.&quot; style=&quot;width:100%&quot; /&gt;
+  &lt;/figure&gt;
+&lt;/div&gt;
+
+&lt;p&gt;The evaluation platform can already replay a fixed conversation history and grade only the next response. That is useful for a targeted regression: take a real conversation up to the point where the agent went wrong, and test whether the next answer is now correct. It cannot test how the agent handles a whole conversation, because the replayed history never reacts to what the agent says.&lt;/p&gt;
+
+&lt;p&gt;Real sessions also carry the strongest signal we do not yet use: a user who writes “no, I meant X”. That correction states the right answer in the user’s own words.&lt;/p&gt;
+
+&lt;h2 id=&quot;whats-next&quot;&gt;What’s next&lt;/h2&gt;
+
+&lt;p&gt;The exam keeps growing. Across Grab, golden datasets for the data agent now hold more than 5,000 questions, and every team has a target of at least 200. Each team writes cases for its own domain, so the total grows as more teams join, and we run and monitor the evals continuously.&lt;/p&gt;
+
+&lt;p&gt;The approach also works outside analytics. A golden dataset with answer contracts, a triage rule that routes each failure to an owner, and a review loop run by the domain experts apply to any agent that answers questions from a body of knowledge.&lt;/p&gt;
+
+&lt;p&gt;Next, we are building the online half of the loop: an intent-aware score for real production sessions, calibrated against human labels, that feeds new cases back into the exam. That is Part 2.&lt;/p&gt;
+
+&lt;p&gt;In the autonomy terms of &lt;a href=&quot;https://engineering.grab.com/how-ai-is-transforming-analytics&quot;&gt;How AI is transforming analytics at Grab&lt;/a&gt;, the exam is what lets an analyst hand routine questions to the agent and keep ownership of the answer. The golden dataset defines exactly which questions that handover covers.&lt;/p&gt;
+
+&lt;p&gt;&lt;small class=&quot;credits&quot;&gt;
+We thank Christian Coffrant, Benjamin Sin, and Avinaash Padmanabhan for their contributions to this work.
+&lt;/small&gt;&lt;/p&gt;
+
+&lt;h2 id=&quot;join-us&quot;&gt;Join us&lt;/h2&gt;
+
+&lt;p&gt;Grab is Southeast Asia’s leading superapp, serving over 900 cities across eight countries (Cambodia, Indonesia, Malaysia, Myanmar, the Philippines, Singapore, Thailand, and Vietnam). Through a single platform, millions of users access mobility, delivery, and digital financial services, including ride-hailing, food delivery, payments, lending, and digital banking via GXS Bank and GXBank. Founded in 2012, Grab’s mission is to drive Southeast Asia forward by creating economic empowerment for everyone while delivering sustainable financial performance and positive social impact.&lt;/p&gt;
+
+&lt;p&gt;Powered by technology and driven by heart, our mission is to drive Southeast Asia forward by creating economic empowerment for everyone. If this mission speaks to you, &lt;a href=&quot;https://www.grab.careers/en/&quot;&gt;join our team&lt;/a&gt; today!&lt;/p&gt;
+</description>
+        <pubDate>Wed, 09 Dec 2026 08:00:00 +0800</pubDate>
+        <link>https://engineering.grab.com/part-1-grading-an-analytics-agent</link>
+        <guid isPermaLink="true">https://engineering.grab.com/part-1-grading-an-analytics-agent</guid>
+        
+        <category>Artificial Intelligence</category>
+        
+        <category>Analytics</category>
+        
+        <category>Evaluation</category>
+        
+        <category>Data</category>
+        
+        <category>Engineering</category>
+        
+        
+        <category>Engineering</category>
+        
+      </item>
     
       <item>
         <title>The art of sending less: reducing mobile API payloads without breaking clients</title>
@@ -243,209 +446,6 @@ In this API, the transformation applied to &lt;code class=&quot;language-plainte
         <category>Android</category>
         
         <category>iOS</category>
-        
-        <category>Engineering</category>
-        
-        
-        <category>Engineering</category>
-        
-      </item>
-    
-      <item>
-        <title>Part 1: Grading an analytics agent like an exam</title>
-        <description>&lt;p&gt;Teams across Grab ask an artificial intelligence (AI) agent about fulfilment metrics, and its answers read confidently whether or not they are right. We measure that reliability with an exam written by the analysts who own each topic, a triage rule that routes each failure to the person who can fix it, and a human review that stops the agent from fitting its own exam.&lt;/p&gt;
-
-&lt;h2 id=&quot;the-short-version&quot;&gt;The short version&lt;/h2&gt;
-
-&lt;p&gt;The first time we graded the agent, it had a correctness score of 15.1%. Four months later the correctness score was 91.4%. Every question has an answer contract: the source, the table, the filters, and the value. Every failed question is routed to the owner who can fix it. A defective question is ruled out first, so nobody fixes the agent for a bad test.&lt;/p&gt;
-
-&lt;p&gt;Beyond the correctness score, a five-axis performance radar tracks token use and dataset health. We used it to A/B test a change to how the documents are organised. We score with pass@1, one attempt per question, and rerun the eval on a regular schedule. We read one run as a direction, and look for a change to hold on the next run.&lt;/p&gt;
-
-&lt;h2 id=&quot;the-agent-and-our-approach&quot;&gt;The agent and our approach&lt;/h2&gt;
-
-&lt;p&gt;Fulfilment Analytics answers questions from teams across Grab’s delivery and mobility marketplace: product, design, analytics, engineering, marketplace, and the country teams that run operations in each market. To answer them faster, we built an analytics agent on &lt;a href=&quot;https://engineering.grab.com/how-ai-is-transforming-analytics&quot;&gt;BriX&lt;/a&gt;, Grab’s internal agent platform. A colleague asks a question in plain language, in the team’s ask-channel in Slack, in BriX, or in another agent tool. The agent finds the right context document, queries certified metrics or tables when it needs a number, and replies with its sources. Figure 1 shows one question and its answer.&lt;/p&gt;
-
-&lt;div class=&quot;post-image-section&quot;&gt;&lt;figure&gt;
-  &lt;img src=&quot;/img/part-1-analytics-agent-evals/figure-1.png&quot; alt=&quot;Redrawn BriX conversation in which the agent names its sources. Values and identifiers are masked.&quot; style=&quot;width:100%&quot; /&gt;
-  &lt;/figure&gt;
-&lt;/div&gt;
-
-&lt;p&gt;The approach has three parts. Context documents hold what analysts know about each domain. The agent routes each question to the right document and data. Evaluations check that the answers are right. Before this work, the context lived in analysts’ heads and scattered threads, so we wrote it down as reviewed documents for each domain. Each document has a stable identifier, so an evaluation case can name the exact document its answer must come from.&lt;/p&gt;
-
-&lt;div class=&quot;post-image-section&quot;&gt;&lt;figure&gt;
-  &lt;img src=&quot;/img/part-1-analytics-agent-evals/figure-2.png&quot; alt=&quot;Diagram of the route from a question through the system prompt and three routers to one document.&quot; style=&quot;width:100%&quot; /&gt;
-  &lt;/figure&gt;
-&lt;/div&gt;
-
-&lt;h2 id=&quot;reliability-and-where-evals-come-in&quot;&gt;Reliability, and where evals come in&lt;/h2&gt;
-
-&lt;p&gt;For the teams that rely on the agent, answers have to be right in the ways that matter: the right source, the right number, and the right caveats, every time they ask. The tone gives no clue. An answer built on the wrong table reads just as confidently as one built on the right source.&lt;/p&gt;
-
-&lt;p&gt;Reading answers is not enough. We have to measure reliability. Evaluations, or evals, are how we measure it. They come in two kinds:&lt;/p&gt;
-
-&lt;div class=&quot;post-image-section&quot;&gt;&lt;figure&gt;
-  &lt;img src=&quot;/img/part-1-analytics-agent-evals/table-1.png&quot; style=&quot;width:100%&quot; /&gt;
-  &lt;/figure&gt;
-&lt;/div&gt;
-
-&lt;p&gt;Offline evals have four parts: a golden dataset of questions with answer contracts, a triage rule that sends each failure to the right owner, a review loop that stops the agent from fitting its own exam, and a performance radar that looks beyond the correctness score.&lt;/p&gt;
-
-&lt;p&gt;The headline metric is the correctness score: the share of golden cases the agent answers correctly. We report it for every offline eval run. The other scores describe token use, tool calls, speed, and dataset health, and they never replace the correctness score.&lt;/p&gt;
-
-&lt;h2 id=&quot;the-first-exam-18-out-of-119&quot;&gt;The first exam: 18 out of 119&lt;/h2&gt;
-
-&lt;p&gt;Earlier this year, analysts wrote 119 questions about their own topics. Each question came with the answer they expected and the source it should come from. This set became the first version of the golden dataset. We ran the agent over all of them on the internal evaluation platform.&lt;/p&gt;
-
-&lt;p&gt;It passed 18, a correctness score of 15.1%. This is the starting point. The exam and the model both changed after this run, so later scores show progress and are not a controlled before-and-after. Every later number is measured against this one.&lt;/p&gt;
-
-&lt;p&gt;The failures were not random. Reading the traces showed the same few patterns again and again: the agent did not find the domain folder, found the folder and picked a neighbouring document, or found the document and answered with an adjacent metric. To fix those patterns at scale, we first had to make the exam itself trustworthy.&lt;/p&gt;
-
-&lt;h2 id=&quot;what-the-golden-dataset-looks-like&quot;&gt;What the golden dataset looks like&lt;/h2&gt;
-
-&lt;p&gt;Each question in the golden dataset is a golden case. A golden case has four fields: a name, the user input, context, and the expected output. The examples below use a placeholder, metric X. The expected output carries most of the weight. It is a pass contract that a grader can check, and that the next analyst can trace back to its source.&lt;/p&gt;
-
-&lt;div class=&quot;post-image-section&quot;&gt;&lt;figure&gt;
-  &lt;img src=&quot;/img/part-1-analytics-agent-evals/figure-3.png&quot; alt=&quot;Side-by-side illustration of a weak golden case and a strong pass contract, using placeholder values.&quot; style=&quot;width:100%&quot; /&gt;
-  &lt;/figure&gt;
-&lt;/div&gt;
-
-&lt;p&gt;A golden case must meet four rules before it enters the golden dataset:&lt;/p&gt;
-
-&lt;ol&gt;
-  &lt;li&gt;A fixed date. Write “as of 2026-05”, never “last week”.&lt;/li&gt;
-  &lt;li&gt;A named source. The metric, table, or document the answer must come from.&lt;/li&gt;
-  &lt;li&gt;A pass contract. The expected output states the metric, filters, and grain that a grader checks.&lt;/li&gt;
-  &lt;li&gt;Visible working. A data answer shows the query as well as the final number.&lt;/li&gt;
-&lt;/ol&gt;
-
-&lt;p&gt;The cases cover conceptual questions, data questions, clarification cases, and out-of-scope requests, such as asking the agent to change a production configuration, where the correct answer is a refusal.&lt;/p&gt;
-
-&lt;h2 id=&quot;every-failure-goes-to-the-right-owner&quot;&gt;Every failure goes to the right owner&lt;/h2&gt;
-
-&lt;p&gt;A low correctness score shows that something is wrong. The first trace reviews produced long lists of observations that belonged to nobody. We built a classification that sends each failed case to the place where the fix belongs, and each place has a named owner. The case itself is checked first, so nobody fixes the agent for a bad test.&lt;/p&gt;
-
-&lt;div class=&quot;post-image-section&quot;&gt;&lt;figure&gt;
-  &lt;img src=&quot;/img/part-1-analytics-agent-evals/figure-4.png&quot; alt=&quot;Flowchart that checks the golden case first, then routes a failure to a document, router, or agent owner.&quot; style=&quot;width:100%&quot; /&gt;
-  &lt;/figure&gt;
-&lt;/div&gt;
-
-&lt;h2 id=&quot;the-loop-run-by-the-analysts-who-own-the-questions&quot;&gt;The loop, run by the analysts who own the questions&lt;/h2&gt;
-
-&lt;p&gt;Each fix goes through the same cycle: author or fix a case or document, have it reviewed and merged, run the eval, triage the failures, fix what you own, and run again. A small set of agent skills carries each step, and analysts run the loop for their own teams.&lt;/p&gt;
-
-&lt;div class=&quot;post-image-section&quot;&gt;&lt;figure&gt;
-  &lt;img src=&quot;/img/part-1-analytics-agent-evals/figure-5.png&quot; alt=&quot;Cycle of authoring a change, human review, an eval run, and failure triage around the golden dataset.&quot; style=&quot;width:100%&quot; /&gt;
-  &lt;/figure&gt;
-&lt;/div&gt;
-
-&lt;p&gt;The skills can edit both the golden dataset and the context documents, so every change needs an analyst’s approval. Without that check, an agent could copy a case’s expected answer into a context document. The agent would then recite the answer rather than derive it, and the score would rise while the agent got no better. This is overfitting.&lt;/p&gt;
-
-&lt;p&gt;The skills only propose a diff. An analyst approves every change before the next run.&lt;/p&gt;
-
-&lt;p&gt;For the same reason, context documents stay independent of the exam. They hold definitions, formulas, source tables, and routing cues. They never hold an answer from the golden dataset, a hardcoded value, or a grading tolerance.&lt;/p&gt;
-
-&lt;h2 id=&quot;beyond-the-correctness-score-a-performance-radar&quot;&gt;Beyond the correctness score: a performance radar&lt;/h2&gt;
-
-&lt;p&gt;The correctness score says whether answers are right. It does not say how much tokens were used, or whether the exam itself is healthy. A case that passes after many tool calls and a long wait is close to failing: one more tool call can push it over the agent’s limit. Each eval run also reports five scores, each from 0 to 100, where higher is better:&lt;/p&gt;
-
-&lt;ul&gt;
-  &lt;li&gt;Correctness: the share of cases that pass.&lt;/li&gt;
-  &lt;li&gt;Tool efficiency: fewer tool calls per case, against the per-case budget.&lt;/li&gt;
-  &lt;li&gt;Speed: less time to answer.&lt;/li&gt;
-  &lt;li&gt;Token economy: fewer tokens per case.&lt;/li&gt;
-  &lt;li&gt;Dataset health: the share of cases that pass the validation gate.&lt;/li&gt;
-&lt;/ul&gt;
-
-&lt;p&gt;Drawn together, the five scores form a radar, and a healthy run fills the shape. The radar is diagnostic. It never changes the correctness score, but it shows where to look first. It also gave us a way to judge changes that do not move correctness, as the A/B test below shows.&lt;/p&gt;
-
-&lt;p&gt;After each run, every topic gets a report like the one below. The topic’s analyst reads it in numbered order: what ran, the score, who owns each failure, and then the failed traces.&lt;/p&gt;
-
-&lt;div class=&quot;post-image-section&quot;&gt;&lt;figure&gt;
-  &lt;img src=&quot;/img/part-1-analytics-agent-evals/figure-6.png&quot; alt=&quot;Sample topic report with a correctness score, failure owners, and a five-axis performance radar.&quot; style=&quot;width:100%&quot; /&gt;
-  &lt;/figure&gt;
-&lt;/div&gt;
-
-&lt;h3 id=&quot;an-ab-test-restructuring-one-topic&quot;&gt;An A/B test: restructuring one topic&lt;/h3&gt;
-
-&lt;p&gt;How we organise the context documents is a design choice, so we tested it like one. One topic kept 13 documents in one flat folder, and seven of them were variants of the same metric family competing in a single 12-row routing table. Version A kept that structure. Version B split the topic into two product folders, each with its own router, under a 5-row topic router. We ran the same cases on a pinned model against both versions, with nothing else changed.&lt;/p&gt;
-
-&lt;div class=&quot;post-image-section&quot;&gt;&lt;figure&gt;
-  &lt;img src=&quot;/img/part-1-analytics-agent-evals/figure-7.png&quot; alt=&quot;Diagram comparing one flat folder with one router to two product folders, each with its own router.&quot; style=&quot;width:100%&quot; /&gt;
-  &lt;/figure&gt;
-&lt;/div&gt;
-
-&lt;div class=&quot;post-image-section&quot;&gt;&lt;figure&gt;
-  &lt;img src=&quot;/img/part-1-analytics-agent-evals/figure-8.jpg&quot; alt=&quot;Radar chart comparing folder structures A and B. Correctness stays the same while cost scores improve.&quot; style=&quot;width:100%&quot; /&gt;
-  &lt;/figure&gt;
-&lt;/div&gt;
-
-&lt;p&gt;The median case used 28% fewer tokens, tool calls fell 9%, and the speed score rose from 84 to 87. Eleven of 12 paired cases used fewer tokens, and the pass count did not change. The clearest case moved behind its own product router and fell from 18 tool calls to 6. With a short table to read, the agent narrowed its search sooner instead of sweeping the whole folder.&lt;/p&gt;
-
-&lt;p&gt;In this run, the restructure cut tokens and tool calls, and the pass count stayed the same. The agent got cheaper and faster without losing accuracy.&lt;/p&gt;
-
-&lt;p&gt;The case for the restructure is cost and maintainability. This was one run for each version, so we read it as a direction. A second topic, restructured the same way, also got cheaper: 12% fewer tool calls and 15% fewer tokens.&lt;/p&gt;
-
-&lt;h2 id=&quot;how-the-score-moved-and-how-we-read-it&quot;&gt;How the score moved, and how we read it&lt;/h2&gt;
-
-&lt;p&gt;Each point on the chart below has a different cause, and two of the causes changed the exam itself.&lt;/p&gt;
-
-&lt;div class=&quot;post-image-section&quot;&gt;&lt;figure&gt;
-  &lt;img src=&quot;/img/part-1-analytics-agent-evals/figure-9.png&quot; alt=&quot;Line chart of the correctness score across five months as the exam grew from 119 to 301 cases.&quot; style=&quot;width:100%&quot; /&gt;
-  &lt;/figure&gt;
-&lt;/div&gt;
-
-&lt;h3 id=&quot;how-we-read-the-score&quot;&gt;How we read the score&lt;/h3&gt;
-
-&lt;p&gt;We score correctness with pass@1: every case runs once, and the correctness score is the share of cases in the golden dataset that pass. The target is 90%. We rerun the offline eval on a regular schedule, and after changes to context, prompts, or the model, so the score builds a history of single runs.&lt;/p&gt;
-
-&lt;p&gt;That history needs careful reading. A single run can move for reasons other than the change we made, so we read a gain from one run as a direction, and look for it to hold on the next periodic run.&lt;/p&gt;
-
-&lt;p&gt;We know the alternatives. Running each case k times gives pass@k, which counts a case as passed if any attempt passes. The &lt;a href=&quot;https://arxiv.org/abs/2406.12045&quot;&gt;τ-bench study&lt;/a&gt; uses the stricter pass^k, where every attempt must pass, and reports agents below 50% at one attempt and below 25% at eight. Repeated attempts multiply the cost of a run, so for now pass@1 on a regular schedule is the operating metric.&lt;/p&gt;
-
-&lt;h2 id=&quot;what-an-offline-exam-cannot-see&quot;&gt;What an offline exam cannot see&lt;/h2&gt;
-
-&lt;p&gt;An offline exam tests only the questions somebody thought to write down. It also tests them one at a time: every golden case has a single user input. Real questions from people using the production agent look different.&lt;/p&gt;
-
-&lt;div class=&quot;post-image-section&quot;&gt;&lt;figure&gt;
-  &lt;img src=&quot;/img/part-1-analytics-agent-evals/figure-10.png&quot; alt=&quot;Bar chart of how many asks appear in a production session over five months.&quot; style=&quot;width:100%&quot; /&gt;
-  &lt;/figure&gt;
-&lt;/div&gt;
-
-&lt;p&gt;The evaluation platform can already replay a fixed conversation history and grade only the next response. That is useful for a targeted regression: take a real conversation up to the point where the agent went wrong, and test whether the next answer is now correct. It cannot test how the agent handles a whole conversation, because the replayed history never reacts to what the agent says.&lt;/p&gt;
-
-&lt;p&gt;Real sessions also carry the strongest signal we do not yet use: a user who writes “no, I meant X”. That correction states the right answer in the user’s own words.&lt;/p&gt;
-
-&lt;h2 id=&quot;whats-next&quot;&gt;What’s next&lt;/h2&gt;
-
-&lt;p&gt;The exam keeps growing. Across Grab, golden datasets for the data agent now hold more than 5,000 questions, and every team has a target of at least 200. Each team writes cases for its own domain, so the total grows as more teams join, and we run and monitor the evals continuously.&lt;/p&gt;
-
-&lt;p&gt;The approach also works outside analytics. A golden dataset with answer contracts, a triage rule that routes each failure to an owner, and a review loop run by the domain experts apply to any agent that answers questions from a body of knowledge.&lt;/p&gt;
-
-&lt;p&gt;Next, we are building the online half of the loop: an intent-aware score for real production sessions, calibrated against human labels, that feeds new cases back into the exam. That is Part 2.&lt;/p&gt;
-
-&lt;p&gt;In the autonomy terms of &lt;a href=&quot;https://engineering.grab.com/how-ai-is-transforming-analytics&quot;&gt;How AI is transforming analytics at Grab&lt;/a&gt;, the exam is what lets an analyst hand routine questions to the agent and keep ownership of the answer. The golden dataset defines exactly which questions that handover covers.&lt;/p&gt;
-
-&lt;p&gt;&lt;small class=&quot;credits&quot;&gt;
-We thank Christian Coffrant, Benjamin Sin, and Avinaash Padmanabhan for their contributions to this work.
-&lt;/small&gt;&lt;/p&gt;
-
-&lt;h2 id=&quot;join-us&quot;&gt;Join us&lt;/h2&gt;
-
-&lt;p&gt;Grab is Southeast Asia’s leading superapp, serving over 900 cities across eight countries (Cambodia, Indonesia, Malaysia, Myanmar, the Philippines, Singapore, Thailand, and Vietnam). Through a single platform, millions of users access mobility, delivery, and digital financial services, including ride-hailing, food delivery, payments, lending, and digital banking via GXS Bank and GXBank. Founded in 2012, Grab’s mission is to drive Southeast Asia forward by creating economic empowerment for everyone while delivering sustainable financial performance and positive social impact.&lt;/p&gt;
-
-&lt;p&gt;Powered by technology and driven by heart, our mission is to drive Southeast Asia forward by creating economic empowerment for everyone. If this mission speaks to you, &lt;a href=&quot;https://www.grab.careers/en/&quot;&gt;join our team&lt;/a&gt; today!&lt;/p&gt;
-</description>
-        <pubDate>Sat, 05 Dec 2026 08:00:00 +0800</pubDate>
-        <link>https://engineering.grab.com/part-1-grading-an-analytics-agent</link>
-        <guid isPermaLink="true">https://engineering.grab.com/part-1-grading-an-analytics-agent</guid>
-        
-        <category>Artificial Intelligence</category>
-        
-        <category>Analytics</category>
-        
-        <category>Evaluation</category>
-        
-        <category>Data</category>
         
         <category>Engineering</category>
         
