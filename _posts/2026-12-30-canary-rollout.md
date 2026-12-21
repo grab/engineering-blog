@@ -2,7 +2,7 @@
 layout: post
 id: 2026-12-30-canary-rollout
 title: 'Shrinking the blast radius of bad config changes: How Grab built canary rollouts'
-date: 2026-12-31 00:00:00
+date: 2026-12-23 00:00:00
 authors: [ram.pradhan,feng.cheng]
 categories: [Engineering]
 tags: [Engineering, AI, Machine Learning, Speech Recognition, Accessibility, Performance]
