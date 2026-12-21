@@ -105,7 +105,7 @@ Change detection is **identity-based, not text-diff-based**. The engine indexes 
 
 * An ID present only in the intended snapshot was **added**, and gets a percentage-gated target inserted at its intended position.
 
-* An ID in both, with differing value or constraint, was **modified** — the engine places a gated copy of the intended target above the original, which stays in place as control.  
+* An ID in both, with differing value or constraint was **modified**, the engine places a gated copy of the intended target above the original, which stays in place as control.  
 
 * An ID only in the pre-Canary snapshot was **removed**, and the original's eligibility shrinks so excluded traffic falls through to the next rollout target.
 
@@ -145,7 +145,7 @@ From `awaiting_decision`, owners can **Advance**, **Hold**, or **Rollback**. Fro
 
 * **Auto-advance** and **auto-rollback** can be configured independently per configuration to automate progression or safety responses.  
 * **Emergency Rollback** is available at any active state, requiring a mandatory reason.  
-* Every run must define a final phase at **100%** to prevent indefinitely parked partial rollouts.
+* Every run must define a final phase at 100% to prevent indefinitely parked partial rollouts.
 
 ## Adoption and learnings
 
@@ -177,7 +177,7 @@ Configuration progressive delivery shares goals with code delivery, but requires
 
 Three key design choices stood out: leveraging existing deterministic bucketing enabled immediate 84% eligibility without consumer migration; deriving states from immutable snapshots ensured idempotent retries and exact restores; and treating missing health data as unhealthy prevented blind progression.
 
-This framework—progressive exposure using stable bucketing, snapshot-based restores, and failing closed on missing data—provides a robust, highly generalisable pattern.
+This framework, progressive exposure using stable bucketing, snapshot-based restores, and failing closed on missing data—provides a robust, highly generalisable pattern.
 
 ## Join us
 
