@@ -6,9 +6,232 @@
 </description>
     <link>https://engineering.grab.com/</link>
     <atom:link href="https://engineering.grab.com/feed.xml" rel="self" type="application/rss+xml" />
-    <pubDate>Thu, 17 Dec 2026 10:27:53 +0800</pubDate>
-    <lastBuildDate>Thu, 17 Dec 2026 10:27:53 +0800</lastBuildDate>
+    <pubDate>Thu, 24 Dec 2026 10:52:38 +0800</pubDate>
+    <lastBuildDate>Thu, 24 Dec 2026 10:52:38 +0800</lastBuildDate>
     <generator>Jekyll v4.4.1</generator>
+    
+      <item>
+        <title>Shrinking the blast radius of bad config changes: How Grab built canary rollouts</title>
+        <description>&lt;h2 id=&quot;introduction&quot;&gt;Introduction&lt;/h2&gt;
+
+&lt;p&gt;A product configuration change can be as impactful as a code deployment, and at Grab we make a lot of them. GrabX, our central product configuration management platform, serves 24,027 active configurations and processes roughly 634 changes per day.&lt;/p&gt;
+
+&lt;p&gt;The appeal is obvious: a team can change live product behaviour in minutes without shipping code. The asymmetry is the problem. Code goes through Continuous Integration (CI), staging, and a Canary deployment before it reaches everyone; a configuration change goes through schema validation and an approval, and then it is live for every matching user at once. Our past incident reviews show what that costs. A change reaches full exposure, a business metric degrades, someone notices manually, often through a customer report rather than an alert, and engineers then have to work out which change caused it before they can safely reverse anything. Across a half-yearly incident review, the median time from onset to full recovery for configuration-implicated incidents was measured in days, not minutes, and the dominant term was detection and attribution rather than the fix itself.&lt;/p&gt;
+
+&lt;p&gt;This blog is about the system we built to close that gap: &lt;strong&gt;Canary Rollout&lt;/strong&gt;, a progressive exposure engine that sits between config change approval and full rollout. It exposes an approved change to a small, deterministic slice of users, watches the health signals the owner nominated, and gates every increase in exposure on a recorded decision while keeping rollback to the exact pre-change configuration just one click away.&lt;/p&gt;
+
+&lt;h2 id=&quot;challenges-of-configuration-rollouts-and-rollbacks&quot;&gt;Challenges of configuration rollouts and rollbacks&lt;/h2&gt;
+
+&lt;p&gt;Four properties of configuration changes make them resistant to the safety practices we apply to code.&lt;/p&gt;
+
+&lt;p&gt;&lt;strong&gt;Exposure is immediate and total.&lt;/strong&gt; After approval the change applies to every request matching its rollout targets; there is no observation window by construction. A value that is schema-valid but semantically wrong, a threshold in the wrong unit, reaches the entire eligible population before impact is observed. &lt;em&gt;In practice, the percentage rollout itself was widely misunderstood: owners who configured a small percentage often didn’t realise how users were bucketed, so a change they believed was reaching a few users actually reached everyone.&lt;/em&gt;&lt;/p&gt;
+
+&lt;p&gt;&lt;strong&gt;Monitoring is discretionary.&lt;/strong&gt; Whether an owner watches the impact, on which dashboard, and for how long varied by team and by individual. Nothing on the platform said “stop here, look at these signals, then decide,” so regressions in lagging metrics could survive for days. &lt;em&gt;In practice, owners often told us no metric would visibly move for their change. As an example, a change affecting one booking option might leave total order volume unchanged if users choose another. This is why canary rollouts need health signals specific to the change, alongside broader metrics.&lt;/em&gt;&lt;/p&gt;
+
+&lt;p&gt;&lt;strong&gt;Attribution is expensive under pressure.&lt;/strong&gt; Configuration changes, deployments, experiments, and organic traffic shifts all overlap during an incident. Nothing bound one approved change to its exposure timeline and health evidence, so engineers reconstructed causality from changelogs and timestamps racing against time to resolve. &lt;em&gt;In practice, finding the cause meant lining up rollout timestamps against error graphs by hand. For example, a flag could be applied to a wider audience than intended. A Canary phase would limit initial exposure, while the rollout record would help engineers investigate any resulting regression.&lt;/em&gt;&lt;/p&gt;
+
+&lt;p&gt;&lt;strong&gt;Rollback meant reconstruction.&lt;/strong&gt; Reversing a change meant locating the prior state in a changelog and rebuilding it, mid-incident. Because that is slow and error-prone, teams waited for root-cause confirmation before reverting which is exactly backwards. Every minute spent confirming causality is a minute at full blast radius. &lt;em&gt;In practice, even an emergency rollback was just another configuration change: someone had to find the last good version, re-enter it by hand and wait for approval while the incident continued. That manual editing was itself risky.&lt;/em&gt;&lt;/p&gt;
+
+&lt;p&gt;To address these challenges, the Canary rollout engine focuses on three core principles: minimizing the exposed population, requiring mandatory and traceable health evidence, and ensuring reversal is a single, deterministic action.&lt;/p&gt;
+
+&lt;h2 id=&quot;canary-strategy&quot;&gt;Canary strategy&lt;/h2&gt;
+
+&lt;p&gt;The central design choice was determining the appropriate layer at which to implement progressive canary delivery. Splitting traffic at the infrastructure layer functions effectively for code deployments; however, it is unsuited for configuration changes. Without user session stickiness, values visible to end users fluctuate across individual requests, and low instance counts render low-percentage canary stages unviable.&lt;/p&gt;
+
+&lt;p&gt;To resolve this, Facet Level Canary strategy leverages GrabX’s existing infrastructure. Under this approach, rollout targets incorporate a percentage constraint that evaluates a &lt;strong&gt;deterministic hash derived from the user’s identity facet&lt;/strong&gt; (such as Passenger ID, Driver ID, or Merchant ID):&lt;/p&gt;
+
+&lt;ol&gt;
+  &lt;li&gt;The user identity (e.g., a Passenger ID) is hashed into a stable integer bounded between 1 and 100.&lt;/li&gt;
+  &lt;li&gt;If the resulting hash is less than or equal to the target’s configured percentage, the user falls within the target and receives its value.&lt;/li&gt;
+&lt;/ol&gt;
+
+&lt;p&gt;Since the hash function is deterministic, an individual user consistently maps to the same bucket across all requests and sessions. This renders cohorts sticky by design, providing the exact stability required for Canary deployments using proven production capabilities.&lt;/p&gt;
+
+&lt;p&gt;In this initial phase, Canary functionality is scoped to the Passenger, Driver, and Merchant facets, which collectively account for approximately 84% of the active configuration population.&lt;/p&gt;
+
+&lt;h2 id=&quot;architecture&quot;&gt;Architecture&lt;/h2&gt;
+
+&lt;p&gt;The system separates cleanly into three planes, and the separation is the point: the request-serving path is completely unmodified.&lt;/p&gt;
+
+&lt;div class=&quot;post-image-section&quot;&gt;&lt;figure&gt;
+  &lt;img src=&quot;/img/canary-rollout/figure-1.png&quot; alt=&quot;&quot; style=&quot;width:100%&quot; /&gt;&lt;figcaption align=&quot;middle&quot;&gt;Figure 1. Canary rollout architecture.&lt;/figcaption&gt;
+  &lt;/figure&gt;
+&lt;/div&gt;
+
+&lt;h3 id=&quot;control-plane-decides-what-should-be-served&quot;&gt;Control plane: decides what should be served&lt;/h3&gt;
+
+&lt;p&gt;The GrabX web portal is where owners configure phases and health signals, watch live metric evidence, and make decisions.&lt;/p&gt;
+
+&lt;p&gt;&lt;strong&gt;An approval interceptor&lt;/strong&gt; sits at diff approval and routes the change to either the direct path or the Canary path. It fails closed: if a Canary-enabled change cannot be safely planned, approval does not proceed, so a change never escapes the safety mechanism because the mechanism itself was unavailable.&lt;/p&gt;
+
+&lt;p&gt;&lt;strong&gt;The Canary Engine&lt;/strong&gt; is the domain authority for the whole lifecycle: it validates eligibility, enforces the single-active-run guard, captures immutable snapshots, classifies what changed, materialises phases, derives intermediate rollouts, interprets health evidence, applies decisions, promotes, and restores.&lt;/p&gt;
+
+&lt;p&gt;&lt;strong&gt;A monitor cron&lt;/strong&gt; runs every minute, finds in-progress phases, queries Datadog, persists the observation, and invokes engine evaluation. It is deliberately a thin scheduler: it may not advance exposure or duplicate the engine’s transition rules. Keeping the state machine in exactly one place matters more than the plumbing.&lt;/p&gt;
+
+&lt;h3 id=&quot;persistence-and-notification-plane&quot;&gt;Persistence and notification plane&lt;/h3&gt;
+
+&lt;p&gt;&lt;strong&gt;The database is the authority for workflow state.&lt;/strong&gt; The runs table holds run identity, the immutable pre-Canary and intended snapshots, the frozen configuration, the canonical change set, the active-run guard, and terminal state; the phases table holds percentage, duration, status, metric evidence, breach counters, and decision audit fields.&lt;/p&gt;
+
+&lt;p&gt;&lt;strong&gt;The GrabX config publisher holds what is actually being served.&lt;/strong&gt; The division is worth stating precisely: the database answers “what does the engine believe is active, and why”; the publisher answers “what is being served.” Keeping them distinct is what makes reconciliation after a partial failure tractable.&lt;/p&gt;
+
+&lt;p&gt;&lt;strong&gt;Slack notifications&lt;/strong&gt; reach the owner and any configured team channels on phase completion and on breach. Delivery is non-blocking by design: a lost notification can never alter a durable safety state. Alerting accelerates human decisions and reduces time to detect &amp;amp; time to resolve any incident.&lt;/p&gt;
+
+&lt;h3 id=&quot;data-plane-entirely-unchanged&quot;&gt;Data plane: entirely unchanged&lt;/h3&gt;
+
+&lt;p&gt;The GrabX SDK continues to use first-match-wins evaluation and deterministic percentage assignment. Consumers pass the same identity facets, and each canary phase or rollback reaches them as a configuration update. This keeps Canary-specific logic out of the SDK’s request-serving path; the rollout engine handles phase planning, publishing, and monitoring separately.&lt;/p&gt;
+
+&lt;p&gt;Seven invariants hold the design together:&lt;/p&gt;
+
+&lt;ol&gt;
+  &lt;li&gt;Only the Canary Engine may transition an active run or derive an intermediate rollout.&lt;/li&gt;
+  &lt;li&gt;At most one active run per tenant, environment, and configuration, enforced by a database uniqueness constraint rather than application logic.&lt;/li&gt;
+  &lt;li&gt;The database owns the workflow state; the publisher owns the served state.&lt;/li&gt;
+  &lt;li&gt;Snapshots and phase configuration are immutable for a run’s lifetime.&lt;/li&gt;
+  &lt;li&gt;Unknown health never increases exposure.&lt;/li&gt;
+  &lt;li&gt;Promote writes the exact intended snapshot; rollback writes the exact pre-canary snapshot.&lt;/li&gt;
+  &lt;li&gt;SDK consumers remain unaware of runs, phases, metrics, and decisions.&lt;/li&gt;
+&lt;/ol&gt;
+
+&lt;h2 id=&quot;the-transformation-model&quot;&gt;The transformation model&lt;/h2&gt;
+
+&lt;p&gt;This is the core of the Canary engine. The engine keeps three things strictly separate:&lt;/p&gt;
+
+&lt;ul&gt;
+  &lt;li&gt;
+    &lt;p&gt;&lt;strong&gt;Pre-Canary snapshot&lt;/strong&gt;: the exact rollout serving before the run. The rollback source of truth.&lt;/p&gt;
+  &lt;/li&gt;
+  &lt;li&gt;
+    &lt;p&gt;&lt;strong&gt;Intended snapshot&lt;/strong&gt;: the exact approved rollout expected after promotion. The promotion source of truth.&lt;/p&gt;
+  &lt;/li&gt;
+  &lt;li&gt;
+    &lt;p&gt;&lt;strong&gt;Intermediate rollout&lt;/strong&gt;: a temporary state derived for a given phase percentage.&lt;/p&gt;
+  &lt;/li&gt;
+&lt;/ul&gt;
+
+&lt;p&gt;Every phase is recomputed from those immutable inputs. A pure function of the pre-Canary snapshot, the intended snapshot, the change set, and the phase percentage, never from the previous phase and never from what happens to be in the publisher. Three properties follow: advance retries are &lt;strong&gt;idempotent&lt;/strong&gt;, rounding and ordering cannot &lt;strong&gt;drift&lt;/strong&gt;, and promotion and rollback &lt;strong&gt;restore exact snapshots&lt;/strong&gt; rather than approximations.&lt;/p&gt;
+
+&lt;h3 id=&quot;change-detection-and-classification&quot;&gt;Change detection and classification&lt;/h3&gt;
+
+&lt;p&gt;Change detection is &lt;strong&gt;identity-based, not text-diff-based&lt;/strong&gt;. The engine indexes both snapshots by stable rollout ID, retaining positions, then walks the intended list in final order.&lt;/p&gt;
+
+&lt;ul&gt;
+  &lt;li&gt;
+    &lt;p&gt;An ID present only in the intended snapshot was &lt;strong&gt;added&lt;/strong&gt;, and gets a percentage-gated target inserted at its intended position.&lt;/p&gt;
+  &lt;/li&gt;
+  &lt;li&gt;
+    &lt;p&gt;An ID in both, with differing value or constraint was &lt;strong&gt;modified&lt;/strong&gt;, the engine places a gated copy of the intended target above the original, which stays in place as control.&lt;/p&gt;
+  &lt;/li&gt;
+  &lt;li&gt;
+    &lt;p&gt;An ID only in the pre-Canary snapshot was &lt;strong&gt;removed&lt;/strong&gt;, and the original’s eligibility shrinks so excluded traffic falls through to the next rollout target.&lt;/p&gt;
+  &lt;/li&gt;
+  &lt;li&gt;
+    &lt;p&gt;An ID in both whose effective order changed was &lt;strong&gt;moved&lt;/strong&gt;, and is phased into its new precedence and out of the old position.&lt;/p&gt;
+  &lt;/li&gt;
+  &lt;li&gt;
+    &lt;p&gt;A differing default is handled separately with a gated synthetic default appended last, the old default remaining control.&lt;/p&gt;
+  &lt;/li&gt;
+&lt;/ul&gt;
+
+&lt;h3 id=&quot;how-a-configuration-change-moves-through-canary-phases&quot;&gt;How a configuration change moves through canary phases&lt;/h3&gt;
+
+&lt;div class=&quot;post-image-section&quot;&gt;&lt;figure&gt;
+  &lt;img src=&quot;/img/canary-rollout/figure-2.png&quot; alt=&quot;&quot; style=&quot;width:100%&quot; /&gt;&lt;figcaption align=&quot;middle&quot;&gt;Figure 2. Illustrative rollout showing a configuration change reaching 20%, 50%, and then 100% of eligible users.&lt;/figcaption&gt;
+  &lt;/figure&gt;
+&lt;/div&gt;
+
+&lt;h2 id=&quot;lifecycle-and-the-decision-model&quot;&gt;Lifecycle and the decision model&lt;/h2&gt;
+
+&lt;p&gt;Each run initiates in the &lt;code class=&quot;language-plaintext highlighter-rouge&quot;&gt;starting&lt;/code&gt; state, during which phase records, classifications, and snapshots are established prior to exposing any traffic. Subsequent phases remain in &lt;code class=&quot;language-plaintext highlighter-rouge&quot;&gt;yet_to_start&lt;/code&gt;. Active phases transition to &lt;code class=&quot;language-plaintext highlighter-rouge&quot;&gt;in_progress&lt;/code&gt;, where the intermediate rollout is actively served under continuous observation. Following evaluation, the run moves to either &lt;code class=&quot;language-plaintext highlighter-rouge&quot;&gt;awaiting_decision&lt;/code&gt; (if the phase completed with healthy signals) or &lt;code class=&quot;language-plaintext highlighter-rouge&quot;&gt;decision_required&lt;/code&gt; (if an unknown health status or breach occurred). Finally, the run concludes in one of three terminal states: &lt;code class=&quot;language-plaintext highlighter-rouge&quot;&gt;completed&lt;/code&gt; upon successfully promoting the intended rollout, &lt;code class=&quot;language-plaintext highlighter-rouge&quot;&gt;rolled_back&lt;/code&gt; after restoring the pre-Canary state, or &lt;code class=&quot;language-plaintext highlighter-rouge&quot;&gt;cancelled&lt;/code&gt; if terminated before initial traffic exposure.&lt;/p&gt;
+
+&lt;div class=&quot;post-image-section&quot;&gt;&lt;figure&gt;
+  &lt;img src=&quot;/img/canary-rollout/figure-3.png&quot; alt=&quot;&quot; style=&quot;width:100%&quot; /&gt;&lt;figcaption align=&quot;middle&quot;&gt;Figure 3. Canary rollout lifecycle.&lt;/figcaption&gt;
+  &lt;/figure&gt;
+&lt;/div&gt;
+
+&lt;h2 id=&quot;evaluating-health&quot;&gt;Evaluating health&lt;/h2&gt;
+
+&lt;p&gt;Every minute during an active phase, the engine checks metrics against set thresholds and monitors Datadog status. Only monitors in ALERT count as breaches.&lt;/p&gt;
+
+&lt;p&gt;&lt;strong&gt;Escalation requires three consecutive breached polls.&lt;/strong&gt; A brief spike resets the counter without interrupting the rollout. Using three polls avoids false alarms caused by overlapping Datadog query windows.&lt;/p&gt;
+
+&lt;p&gt;&lt;strong&gt;Unknown health status is treated as a breach.&lt;/strong&gt; Query failures, auth errors, or missing data trigger an escalation after three polls to ensure missing evidence is never mistaken for safety.&lt;/p&gt;
+
+&lt;p&gt;Note: The engine currently tracks overall metric health rather than an isolated Canary-vs-control diff, meaning regressions at low exposure levels may be masked by aggregate traffic noise.&lt;/p&gt;
+
+&lt;h2 id=&quot;decisions&quot;&gt;Decisions&lt;/h2&gt;
+
+&lt;p&gt;From &lt;code class=&quot;language-plaintext highlighter-rouge&quot;&gt;awaiting_decision&lt;/code&gt;, owners can &lt;strong&gt;Advance&lt;/strong&gt;, &lt;strong&gt;Hold&lt;/strong&gt;, or &lt;strong&gt;Rollback&lt;/strong&gt;. From &lt;code class=&quot;language-plaintext highlighter-rouge&quot;&gt;decision_required&lt;/code&gt;, advancing requires &lt;strong&gt;Override and Advance&lt;/strong&gt; with a recorded reason.&lt;/p&gt;
+
+&lt;ul&gt;
+  &lt;li&gt;&lt;strong&gt;Auto-advance&lt;/strong&gt; and &lt;strong&gt;auto-rollback&lt;/strong&gt; can be configured independently per configuration to automate progression or safety responses.&lt;/li&gt;
+  &lt;li&gt;&lt;strong&gt;Emergency Rollback&lt;/strong&gt; is available at any active state, requiring a mandatory reason.&lt;/li&gt;
+  &lt;li&gt;Every run must define a final phase at 100% to prevent indefinitely parked partial rollouts.&lt;/li&gt;
+&lt;/ul&gt;
+
+&lt;h2 id=&quot;adoption-and-learnings&quot;&gt;Adoption and learnings&lt;/h2&gt;
+
+&lt;p&gt;Canary rollout adoption increased 4 times in the first two months, but the key highlight was the regression is detected at lower blast radius.&lt;/p&gt;
+
+&lt;p&gt;Owners disabled Canary rollout on approximately 92% of eligible changes. Mandatory feedback revealed key reasons: 52% cited low risk, 19% lacked suitable metrics to monitor, 17% found Canary rollouts inapplicable and 11% covering urgent changes, rollbacks, or existing full rollouts.&lt;/p&gt;
+
+&lt;p&gt;Backend service teams used short phase durations (minutes to hours) as their metrics react quickly. Conversely, mobile app teams require multi-days phases because client-side caching and app update cycles delay rollout propagation to users.&lt;/p&gt;
+
+&lt;p&gt;These extremes in Canary phase duration created user experience challenges: short phases led to repetitive manual clicks on Advance, whereas long-duration runs delayed timely responses to metric breaches.&lt;/p&gt;
+
+&lt;p&gt;To address this, we introduced three opt-in capabilities configured per configuration: &lt;strong&gt;auto-advance&lt;/strong&gt;, &lt;strong&gt;auto-rollback&lt;/strong&gt;, and &lt;strong&gt;skip Canary&lt;/strong&gt;.&lt;/p&gt;
+
+&lt;ul&gt;
+  &lt;li&gt;
+    &lt;p&gt;&lt;strong&gt;Auto-advance&lt;/strong&gt; progresses or promotes a phase when its observation window ends with healthy metrics. If metrics are unknown or reads fail, automation halts for manual review.&lt;/p&gt;
+  &lt;/li&gt;
+  &lt;li&gt;
+    &lt;p&gt;&lt;strong&gt;Auto-rollback&lt;/strong&gt; triggers an immediate rollback upon three consecutive metric breaches, writing the stored pre-Canary snapshot.&lt;/p&gt;
+  &lt;/li&gt;
+  &lt;li&gt;
+    &lt;p&gt;&lt;strong&gt;Skip Canary&lt;/strong&gt; allows a single urgent change or hotfix to bypass Canary evaluation via a mandatory, audited reason without disabling Canary for the configuration.&lt;/p&gt;
+  &lt;/li&gt;
+&lt;/ul&gt;
+
+&lt;h2 id=&quot;whats-next&quot;&gt;What’s next&lt;/h2&gt;
+
+&lt;p&gt;Metric integration, driven by the 19% “no suitable metric” opt-out: rather than recommending signals at configuration time, Canary should integrate with the key health metrics each service defines as its baseline during operational excellence reviews, so every configuration change that service consumes is watched against them by default. Where a change needs business-level insight, owners customize from a shared set of common KPI metrics instead of writing bespoke queries.&lt;/p&gt;
+
+&lt;p&gt;Also, statistical comparison like exposure counting, sample-size gates, and canary-versus-control deltas to address the dilution limitation honestly rather than by tightening thresholds.&lt;/p&gt;
+
+&lt;h2 id=&quot;closing-thoughts&quot;&gt;Closing thoughts&lt;/h2&gt;
+
+&lt;p&gt;Configuration progressive delivery shares goals with code delivery, but requires distinct handling: cohort stickiness is essential for user-visible values, reversal must be exact, and decision rules matter deeply.&lt;/p&gt;
+
+&lt;p&gt;Three key design choices stood out: leveraging existing deterministic bucketing enabled immediate 84% eligibility without consumer migration; deriving states from immutable snapshots ensured idempotent retries and exact restores; and treating missing health data as unhealthy prevented blind progression.&lt;/p&gt;
+
+&lt;p&gt;This framework, progressive exposure using stable bucketing, snapshot-based restores, and failing closed on missing data—provides a robust, highly generalisable pattern.&lt;/p&gt;
+
+&lt;h2 id=&quot;join-us&quot;&gt;Join us&lt;/h2&gt;
+
+&lt;p&gt;Grab is Southeast Asia’s leading superapp, serving over 900 cities across eight countries (Cambodia, Indonesia, Malaysia, Myanmar, the Philippines, Singapore, Thailand, and Vietnam). Through a single platform, millions of users access mobility, delivery, and digital financial services, including ride-hailing, food delivery, payments, lending, and digital banking via GXS Bank and GXBank. Founded in 2012, Grab’s mission is to drive Southeast Asia forward by creating economic empowerment for everyone while delivering sustainable financial performance and positive social impact.&lt;/p&gt;
+
+&lt;p&gt;Powered by technology and driven by heart, our mission is to drive Southeast Asia forward by creating economic empowerment for everyone. If this mission speaks to you, &lt;a href=&quot;https://www.grab.careers/en/&quot;&gt;join our team&lt;/a&gt; today!&lt;/p&gt;
+</description>
+        <pubDate>Wed, 23 Dec 2026 08:00:00 +0800</pubDate>
+        <link>https://engineering.grab.com/canary-rollout</link>
+        <guid isPermaLink="true">https://engineering.grab.com/canary-rollout</guid>
+        
+        <category>Engineering</category>
+        
+        <category>AI</category>
+        
+        <category>Machine Learning</category>
+        
+        <category>Speech Recognition</category>
+        
+        <category>Accessibility</category>
+        
+        <category>Performance</category>
+        
+        
+        <category>Engineering</category>
+        
+      </item>
     
       <item>
         <title>Part 1: Grading an analytics agent like an exam</title>
@@ -1909,94 +2132,6 @@ Aggregate signal for authorised public health evaluation
         <pubDate>Tue, 13 Oct 2026 08:23:00 +0800</pubDate>
         <link>https://engineering.grab.com/grabmart-data-for-faster-disease-outbreak-detection</link>
         <guid isPermaLink="true">https://engineering.grab.com/grabmart-data-for-faster-disease-outbreak-detection</guid>
-        
-        <category>Engineering</category>
-        
-        <category>Analytics</category>
-        
-        <category>AI</category>
-        
-        
-        <category>Engineering</category>
-        
-      </item>
-    
-      <item>
-        <title>Smarter personalization: How property data helps us understand user price sensitivity</title>
-        <description>&lt;h2 id=&quot;introduction&quot;&gt;Introduction&lt;/h2&gt;
-
-&lt;p&gt;Existing systems estimate user price sensitivity primarily from spending behavior or demographic proxies. They do not systematically account for residential property values, which can indicate a user’s financial circumstances. This omission creates three limitations:&lt;/p&gt;
-
-&lt;ol&gt;
-  &lt;li&gt;&lt;strong&gt;Limited property insights&lt;/strong&gt;: Existing profiles do not account for property values.&lt;/li&gt;
-  &lt;li&gt;&lt;strong&gt;One-dimensional profiles&lt;/strong&gt;: Users with similar spending patterns but different living standards receive the same classification.&lt;/li&gt;
-  &lt;li&gt;&lt;strong&gt;Regional variation&lt;/strong&gt;: Manual classification does not adapt well to differences between property markets.&lt;/li&gt;
-&lt;/ol&gt;
-
-&lt;p&gt;This invention adds property data to user profiles to produce affluence segments that account for regional property markets. The invention remains unimplemented and is not deployed in any live market.&lt;/p&gt;
-
-&lt;h2 id=&quot;background&quot;&gt;Background&lt;/h2&gt;
-
-&lt;p&gt;Property values vary across buildings, neighborhoods, and regions. A useful classification method must account for these differences while processing property records in several formats. The same classification method could support other industries that use affluence segments.&lt;/p&gt;
-
-&lt;h2 id=&quot;solution&quot;&gt;Solution&lt;/h2&gt;
-
-&lt;p&gt;A  four-step method that combines public property data with clustering techniques to classify user affluence was created:&lt;/p&gt;
-
-&lt;ol&gt;
-  &lt;li&gt;Data collection and enrichment.&lt;/li&gt;
-  &lt;li&gt;Building-level property price estimation.&lt;/li&gt;
-  &lt;li&gt;Property tier classification.&lt;/li&gt;
-  &lt;li&gt;User mapping to affluence tiers.&lt;/li&gt;
-&lt;/ol&gt;
-
-&lt;p&gt;The method combines external property data, large language model (LLM) enrichment, and cluster-based segmentation. The resulting profiles can inform personalized offers, targeted marketing, and operational planning.&lt;/p&gt;
-
-&lt;h3 id=&quot;data-gathering-and-processing&quot;&gt;Data gathering and processing&lt;/h3&gt;
-
-&lt;p&gt;The system collects public property data from external sources. These records include transaction prices, building types, and related attributes in raw text formats. LLMs standardize the records and extract key attributes such as postcode, building address, transaction price, price per square meter, property size, and floor level. This stage produces a structured property-level dataset for analysis and modeling.&lt;/p&gt;
-
-&lt;h3 id=&quot;building-level-price-estimation&quot;&gt;Building-level price estimation&lt;/h3&gt;
-
-&lt;p&gt;Under the proposed method, transaction records for properties within the same building would be aggregated to calculate a weighted average sale price. The weighting would account for transaction recency and data volume, with the aim of reflecting recent market conditions.&lt;/p&gt;
-
-&lt;p&gt;When transaction data is limited, the method could apply rules based on comparable properties in the area. It could also evaluate LLM-assisted extraction of contextual signals from appropriately licensed external sources, such as real estate listings. Any LLM-derived signals would require validation against independent reference data before contributing to a property-value estimate.&lt;/p&gt;
-
-&lt;p&gt;The invention has not been implemented, deployed, or tested in a live market. Its model and version, validation methodology, error bounds, and operational safeguards remain subjects for future technical evaluation.&lt;/p&gt;
-
-&lt;h3 id=&quot;property-tier-classification&quot;&gt;Property tier classification&lt;/h3&gt;
-
-&lt;p&gt;A hierarchical clustering model groups buildings into affluence tiers based on their estimated resale values. The model accounts for regional differences and local market-value distributions across property types and locations. This stage assigns each building to an affluence tier.&lt;/p&gt;
-
-&lt;h3 id=&quot;user-mapping-to-property-tiers&quot;&gt;User mapping to property tiers&lt;/h3&gt;
-
-&lt;p&gt;The system maps would use appropriately aggregated geographic signals to associate users with broad property-market segments and assign a corresponding affluence classification.&lt;/p&gt;
-
-&lt;h2 id=&quot;potential-future-applications&quot;&gt;Potential future applications&lt;/h2&gt;
-
-&lt;p&gt;This invention presents a conceptual approach for exploring new ways to support personalization, advertising, and operational planning. It has not been implemented, deployed, or tested in a live market. Subject to technical validation and approval from Privacy, Legal, PR, and the relevant product owners, potential applications could include:&lt;/p&gt;
-
-&lt;ul&gt;
-  &lt;li&gt;Personalization: Tailoring promotions, discounts, subscription plans, and recommendations for optional products and services.&lt;/li&gt;
-  &lt;li&gt;Advertising: Supporting more relevant connections between advertising content, merchants, and broad audience segments, alongside tailored marketing campaigns.&lt;/li&gt;
-  &lt;li&gt;Operational planning: Informing aggregated analysis used to plan and prioritize delivery and transport capacity.&lt;/li&gt;
-&lt;/ul&gt;
-
-&lt;h2 id=&quot;learnings-and-conclusion&quot;&gt;Learnings and conclusion&lt;/h2&gt;
-
-&lt;p&gt;This invention presents a conceptual approach that combines publicly available property data, LLM-assisted data structuring, building-level value estimation, hierarchical clustering, and contextual tier assignment. It demonstrates how regional property-market context could complement existing signals, while highlighting dependencies on data quality, model accuracy, geographic coverage, privacy, and fairness.&lt;/p&gt;
-
-&lt;p&gt;The approach shows potential applications in personalization, advertising, and operational planning, but these are illustrative, not demonstrated outcomes.&lt;/p&gt;
-
-&lt;h2 id=&quot;join-us&quot;&gt;Join us&lt;/h2&gt;
-
-&lt;p&gt;Grab is a leading superapp in Southeast Asia, operating across the deliveries, mobility, and digital financial services sectors. Serving over 900 cities in eight Southeast Asian countries: Cambodia, Indonesia, Malaysia, Myanmar, the Philippines, Singapore, Thailand, and Vietnam. Grab enables millions of people every day to order food or groceries, send packages, hail a ride or taxi, pay for online purchases or access services such as lending and insurance, all through a single app. We operate supermarkets in Malaysia under Jaya Grocer and Everrise, which enables us to bring the convenience of on-demand grocery delivery to more consumers in the country. As part of our financial services offerings, we also provide digital banking services through GXS Bank in Singapore and GXBank in Malaysia. Grab was founded in 2012 with the mission to drive Southeast Asia forward by creating economic empowerment for everyone. Grab strives to serve a triple bottom line. We aim to simultaneously deliver financial performance for our shareholders and have a positive social impact, which includes economic empowerment for millions of people in the region, while mitigating our environmental footprint.&lt;/p&gt;
-
-&lt;p&gt;Powered by technology and driven by heart, our mission is to drive Southeast Asia forward by creating economic empowerment for everyone. If this mission speaks to you, &lt;a href=&quot;https://grb.to/smart_personal_price&quot;&gt;join our team today&lt;/a&gt;!&lt;/p&gt;
-</description>
-        <pubDate>Tue, 06 Oct 2026 08:23:00 +0800</pubDate>
-        <link>https://engineering.grab.com/price-sensitivity-profiling-using-llm</link>
-        <guid isPermaLink="true">https://engineering.grab.com/price-sensitivity-profiling-using-llm</guid>
         
         <category>Engineering</category>
         
